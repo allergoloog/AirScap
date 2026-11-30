@@ -1,4 +1,4 @@
-> **Fork by allergoloog.** Adds a Docker image (`ghcr.io/allergoloog/airscap`), a Portainer stack ([PORTAINER.md](PORTAINER.md), in Dutch), a redesigned web UI with a Dutch translation, and a fix for scans being reported as failed after the last page (upstream issue #1). Original project: [mzyy94/AirScap](https://github.com/mzyy94/AirScap).
+> **Fork by allergoloog.** Adds a Docker image (`ghcr.io/allergoloog/airscap`), a Portainer stack ([PORTAINER.md](PORTAINER.md), in Dutch), a redesigned web UI with a Dutch translation, and a fix for scans being reported as failed after the last page (upstream issue #1). Work on ScanSnap iX1500 support is in progress: see [docs/ix1500-onderzoek.md](docs/ix1500-onderzoek.md) (Dutch). Original project: [mzyy94/AirScap](https://github.com/mzyy94/AirScap).
 
 <h2 align="center">AirScap</h2>
 
