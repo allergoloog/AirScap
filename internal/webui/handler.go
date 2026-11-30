@@ -43,6 +43,7 @@ func NewHandler(sc *scanner.Scanner, adapter *scanner.ESCLAdapter, listenPort in
 	mux.HandleFunc("PUT /api/settings", h.handlePutSettings)
 	mux.HandleFunc("GET /api/scan/status", h.handleScanStatus)
 	mux.HandleFunc("POST /api/scan/preview", h.handleScanPreview)
+	mux.HandleFunc("POST /api/paperless/test", h.handlePaperlessTest)
 	mux.Handle("GET /", http.FileServer(http.FS(staticContent)))
 	return mux
 }
@@ -158,7 +159,8 @@ func (h *handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(h.settings.Get())
+	// Secrets (FTP password, Paperless token) are never sent to the browser.
+	json.NewEncoder(w).Encode(h.settings.Get().Public())
 }
 
 func (h *handler) handlePutSettings(w http.ResponseWriter, r *http.Request) {
@@ -173,7 +175,7 @@ func (h *handler) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(s)
+	json.NewEncoder(w).Encode(h.settings.Get().Public())
 }
 
 // --- Scan Status API ---
