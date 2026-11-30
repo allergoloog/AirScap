@@ -3,6 +3,7 @@ package vens
 import (
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"net"
@@ -92,6 +93,7 @@ func FindScanner(ctx context.Context, opts DiscoveryOptions) (*DeviceInfo, error
 
 	// Read responses
 	buf := make([]byte, 256)
+	dumpedUnknown := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -122,7 +124,14 @@ func FindScanner(ctx context.Context, opts DiscoveryOptions) (*DeviceInfo, error
 
 		info, err := ParseDeviceInfo(buf[:n])
 		if err != nil {
-			slog.Debug("ignored non-device-info packet", "error", err, "bytes", n)
+			if !dumpedUnknown {
+				// Log the raw packet once, so replies from scanner models
+				// with a different discovery format can be analysed.
+				dumpedUnknown = true
+				slog.Debug("ignored non-device-info packet", "error", err, "bytes", n, "from", remoteAddr, "hex", hex.EncodeToString(buf[:n]))
+			} else {
+				slog.Debug("ignored non-device-info packet", "error", err, "bytes", n)
+			}
 			continue
 		}
 

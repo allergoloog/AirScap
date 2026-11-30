@@ -212,14 +212,14 @@ func MarshalDiscoverySSNR(clientIP string, token [8]byte, clientPort uint16) []b
 // ParseDeviceInfo parses a 132-byte device info response (UDP:55264).
 func ParseDeviceInfo(data []byte) (*DeviceInfo, error) {
 	if len(data) < 132 {
-		return nil, errors.New("not a VENS device info")
+		return nil, fmt.Errorf("not a VENS device info: %d bytes, want at least 132", len(data))
 	}
 	var wire deviceInfoWire
 	if err := readWire(data[:132], &wire); err != nil {
 		return nil, fmt.Errorf("device info: %w", err)
 	}
 	if wire.Magic != Magic {
-		return nil, errors.New("not a VENS device info")
+		return nil, fmt.Errorf("not a VENS device info: starts with %x, want %x", data[:4], Magic[:])
 	}
 	info := &DeviceInfo{
 		Paired:      wire.Paired != 0,
