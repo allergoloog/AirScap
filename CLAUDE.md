@@ -4,9 +4,16 @@ AirScap is een bridge in Go voor ScanSnap-scanners via wifi. Het spreekt het eig
 
 ## Huidige opdracht: iX1500
 
-Lees eerst `docs/ix1500-onderzoek.md`. Kort: zoeken en het welkomstpakket werken, maar de iX1500 weigert het koppelen op de manier van de iX500 (`RESERVE` 0x11, status -5). ScanSnap Home registreert eerst een host-ID (8 bytes) en naam op de scanner (`0x41`/`0x100c`) en stuurt `RESERVE` met interface-versie `0x0100` en dat host-ID. AirScap stuurt `0x0004` en nullen. Uitleg in §8 van dat document. Het actuele plan staat in §8.6.
+Lees eerst `docs/ix1500-onderzoek.md`, vooral **§9 (overdracht)**: daar staat de stand van zaken en de volgende stap. Kort:
 
-De gebruiker heeft een iX1500 op `192.168.2.153`. AirScap draait op de NAS `192.168.2.100`. ScanSnap Home draait in een Windows-VM op `192.168.2.181`. Behalve bij opnames moet ScanSnap Home uit staan: de scanner praat met één programma tegelijk.
+- Zoeken en het welkomstpakket werken. Het koppelen (`RESERVE`, 0x11) nog niet.
+- Met interface-versie `0x0100` en het host-ID van de ScanSnap Home-gebruiker in `RESERVE` geeft de iX1500 nu status **-7** (eerst -5). Het token (willekeurig of MAC) maakt geen verschil.
+- **Volgende stap:** de echte `RESERVE` van ScanSnap Home opnemen bij een scan via het aanraakscherm en veld voor veld vergelijken (§9.4).
+- Code van de proeven staat op branch `ix1500-reserve-hostid` (PR #7, nog niet gemerged). Deze documentatie staat op branch `docs-ix1500` (PR #6). Testimage: `ghcr.io/allergoloog/airscap:ix1500-reserve-hostid`.
+
+De gebruiker heeft een iX1500 op `192.168.2.153`. AirScap draait als Portainer-stack op de NAS `192.168.2.100` (host-netwerk, web-UI op poort 8091). ScanSnap Home draait in een Windows-VM op dezelfde NAS, op `192.168.2.181`. Behalve bij opnames moet ScanSnap Home uit staan: de scanner praat met één programma tegelijk.
+
+**Let op:** de iX1500 stopt met antwoorden op zoekverzoeken na een reeks mislukte `RESERVE`-pogingen, en herstelt pas na uit- en aanzetten. Doe per proef één poging, en laat de gebruiker de scanner vooraf uit en aan zetten. De testversie probeert bij een ssNR-scanner na een mislukte `RESERVE` niet meer automatisch opnieuw; houd dat zo.
 
 ## Opbouw
 
