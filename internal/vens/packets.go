@@ -209,7 +209,8 @@ func MarshalDiscoverySSNR(clientIP string, token [8]byte, clientPort uint16) []b
 	return p
 }
 
-// ParseDeviceInfo parses a 132-byte device info response (UDP:55264).
+// ParseDeviceInfo parses a device info response (UDP:55264): 132 bytes from
+// the iX500, 144 bytes from the iX1500.
 func ParseDeviceInfo(data []byte) (*DeviceInfo, error) {
 	if len(data) < 132 {
 		return nil, fmt.Errorf("not a VENS device info: %d bytes, want at least 132", len(data))
@@ -218,10 +219,14 @@ func ParseDeviceInfo(data []byte) (*DeviceInfo, error) {
 	if err := readWire(data[:132], &wire); err != nil {
 		return nil, fmt.Errorf("device info: %w", err)
 	}
-	if wire.Magic != Magic {
-		return nil, fmt.Errorf("not a VENS device info: starts with %x, want %x", data[:4], Magic[:])
+	// The iX500 answers with "VENS". The iX1500 answers with "ssNR", the
+	// same layout plus 12 trailing bytes (the serial number without model
+	// prefix), which are ignored here.
+	if wire.Magic != Magic && wire.Magic != MagicSSNR {
+		return nil, fmt.Errorf("not a VENS device info: starts with %x, want %x or %x", data[:4], Magic[:], MagicSSNR[:])
 	}
 	info := &DeviceInfo{
+		Format:      string(wire.Magic[:]),
 		Paired:      wire.Paired != 0,
 		DeviceIP:    ipFromBytes(wire.DeviceIP[:]),
 		DataPort:    wire.DataPort,
@@ -229,7 +234,7 @@ func ParseDeviceInfo(data []byte) (*DeviceInfo, error) {
 		MAC:         macToString(wire.MAC[:]),
 		State:       wire.State,
 		Serial:      nullTerminated(wire.Serial[:]),
-		Name:        nullTerminated(wire.Name[:]),
+		Name:        strings.TrimSpace(nullTerminated(wire.Name[:])),
 	}
 	if wire.ClientIP != [4]byte{} {
 		info.ClientIP = ipFromBytes(wire.ClientIP[:])
