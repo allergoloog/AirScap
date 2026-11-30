@@ -47,11 +47,19 @@ func (s *ControlSession) connect() (net.Conn, error) {
 
 // sendRecv opens a connection, sends data, reads a length-prefixed response, and closes.
 func (s *ControlSession) sendRecv(data []byte) ([]byte, error) {
+	return s.sendRecvBuild(func() []byte { return data })
+}
+
+// sendRecvBuild is sendRecv with the request built after the welcome packet,
+// so it uses the protocol magic the scanner just announced.
+func (s *ControlSession) sendRecvBuild(build func() []byte) ([]byte, error) {
 	conn, err := s.connect()
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Close()
+
+	data := build()
 
 	slog.Debug("control send", "bytes", len(data), "hex", hex.EncodeToString(data))
 	if _, err := conn.Write(data); err != nil {
@@ -101,15 +109,16 @@ func (s *ControlSession) Register(token [8]byte) error {
 // Configure sends client configuration (identity, notify port, etc.) to the scanner.
 // Returns true if the scanner accepted the pairing.
 func (s *ControlSession) Configure(token [8]byte, clientIP string, notifyPort uint16, identity string) (bool, error) {
-	req := MarshalReserveRequest(token, clientIP, notifyPort, identity, time.Now())
 	slog.Debug("configuring session", "ip", clientIP, "port", notifyPort, "identity_len", len(identity))
-	// Log the request without the identity (offset 52..100): it is derived from the password.
-	logged := append([]byte(nil), req...)
-	clear(logged[52:100])
-	slog.Debug("reserve request", "magic", string(req[4:8]), "if_version", fmt.Sprintf("0x%04x", binary.BigEndian.Uint16(req[32:34])),
-		"mode", binary.BigEndian.Uint32(req[36:40]), "host_id_set", !allZero(req[108:116]), "hex", hex.EncodeToString(logged[:128]))
-
-	resp, err := s.sendRecv(req)
+	resp, err := s.sendRecvBuild(func() []byte {
+		req := MarshalReserveRequest(token, clientIP, notifyPort, identity, time.Now())
+		// Log the request without the identity (offset 52..100): it is derived from the password.
+		logged := append([]byte(nil), req...)
+		clear(logged[52:100])
+		slog.Debug("reserve request", "magic", string(req[4:8]), "if_version", fmt.Sprintf("0x%04x", binary.BigEndian.Uint16(req[32:34])),
+			"mode", binary.BigEndian.Uint32(req[36:40]), "host_id_set", !allZero(req[108:116]), "hex", hex.EncodeToString(logged[:128]))
+		return req
+	})
 	if err != nil {
 		return false, err
 	}
