@@ -103,13 +103,18 @@ func (s *ControlSession) Register(token [8]byte) error {
 func (s *ControlSession) Configure(token [8]byte, clientIP string, notifyPort uint16, identity string) (bool, error) {
 	req := MarshalReserveRequest(token, clientIP, notifyPort, identity, time.Now())
 	slog.Debug("configuring session", "ip", clientIP, "port", notifyPort, "identity_len", len(identity))
+	// Log the request without the identity (offset 52..100): it is derived from the password.
+	logged := append([]byte(nil), req...)
+	clear(logged[52:100])
+	slog.Debug("reserve request", "magic", string(req[4:8]), "if_version", fmt.Sprintf("0x%04x", binary.BigEndian.Uint16(req[32:34])),
+		"mode", binary.BigEndian.Uint32(req[36:40]), "host_id_set", !allZero(req[108:116]), "hex", hex.EncodeToString(logged[:128]))
 
 	resp, err := s.sendRecv(req)
 	if err != nil {
 		return false, err
 	}
 
-	slog.Debug("configure response", "bytes", len(resp))
+	slog.Debug("configure response", "bytes", len(resp), "hex", hex.EncodeToString(resp))
 	status, err := ParseReserveResponse(resp)
 	if err != nil {
 		return false, err
@@ -118,7 +123,7 @@ func (s *ControlSession) Configure(token [8]byte, clientIP string, notifyPort ui
 		slog.Info("pairing accepted")
 		return true, nil
 	}
-	slog.Info("pairing rejected", "status", status)
+	slog.Info("pairing rejected", "status", int32(status), "status_hex", fmt.Sprintf("0x%08x", status))
 	return false, nil
 }
 
@@ -159,4 +164,13 @@ func (s *ControlSession) Deregister(token [8]byte) error {
 	}
 	slog.Debug("deregistration response", "bytes", len(ack), "hex", hex.EncodeToString(ack))
 	return nil
+}
+
+func allZero(b []byte) bool {
+	for _, v := range b {
+		if v != 0 {
+			return false
+		}
+	}
+	return true
 }
