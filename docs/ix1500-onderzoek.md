@@ -1,6 +1,6 @@
 # ScanSnap iX1500 via wifi: onderzoek
 
-Stand van zaken van 30 november 2026. Dit document is het startpunt om AirScap met de iX1500 te laten werken. Alles hieronder komt uit opnames (tcpdump) van een echte iX1500 (firmware `0W00`) en van ScanSnap Home voor Windows die ermee praat. Serienummers, gebruikers-ID's, MAC-adressen en computernamen zijn geanonimiseerd.
+Stand van zaken van 30 november 2026. Dit document is het startpunt om AirScap met de iX1500 te laten werken. §1–7 komen uit opnames (tcpdump) van een echte iX1500 (firmware `0W00`) en van ScanSnap Home voor Windows die ermee praat. §8 komt uit het ontleden van ScanSnap Home voor Windows met Ghidra (alleen protocolkennis, geen code overgenomen). Serienummers, gebruikers-ID's, MAC-adressen en computernamen zijn geanonimiseerd.
 
 Alle getallen zijn big-endian, tenzij er "LE" (little-endian) staat. Offsets tellen vanaf het begin van het TCP- of UDP-gegevensdeel.
 
@@ -165,3 +165,120 @@ apk add --no-cache tcpdump
 tcpdump -ni eth0 -X -s 0 'host 192.168.2.153 and host 192.168.2.181 and (tcp portrange 53218-53219 or udp port 55265)'
 ```
 Gebruik `-i eth0` en niet `-i any`, anders zie je elk pakket twee keer (ook via `macvtap0` van de VM). Voor lange opnames: `-w /data/opname.pcap` en analyseer het bestand daarna.
+
+## 8. Bevindingen uit ScanSnap Home voor Windows
+
+Bron: de netwerklaag van ScanSnap Home voor Windows, ontleed met Ghidra (native C++) en een IL-disassembler (.NET). De relevante onderdelen zijn de bibliotheek die de pakketten bouwt (`PfuSsNetIF.dll`, klasse `PfuSsNetIF`, met namen in de exporttabel), de laag erboven (`SshCtlNet.dll`), het monitorproces (`PfuSsMon.exe`) en de configuratie (`Pfu.ScanSnap.ConfigControl.dll`). Hieronder staan feiten in eigen woorden. Waar iets een afleiding is, staat dat erbij.
+
+### 8.1 Model bepaalt magic en "interface-versie"
+
+ScanSnap Home kiest per model een protocolvariant:
+
+| Variant | Modellen | Magic | Interface-versie |
+|---|---|---|---|
+| oud | o.a. iX500 | `VENS` | `0x0010` |
+| nieuw | o.a. iX1500, iX1300, iX1600 | `ssNR` | `0x0100` |
+
+De interface-versie komt terug in het koppelverzoek (§8.3) en bepaalt de lengte ervan: 128 bytes bij een versie onder `0x0100`, **384 bytes** bij `0x0100`. De `0x41`-opdrachten (§8.4) weigert de bibliotheek zelf als de versie niet `0x0100` is.
+
+### 8.2 Het host-ID
+
+ScanSnap Home heeft per computer twee ID's:
+
+- **Gebruikers-ID** (`current_user_id` in de JSON): een willekeurige GUID als 32 hex-tekens, eenmalig aangemaakt en in het register bewaard.
+- **Host-ID** ("SingleModeID", "UserID 8-byte format"): 8 bytes, eenmalig aangemaakt als FNV-1 64-bit-hash van de tekst van een nieuwe willekeurige GUID, en als 16 hex-tekens in het register bewaard. Het is in feite een **willekeurig 8-byte getal**. AirScap kan er zelf een maken en bewaren.
+
+Het host-ID gaat mee in het koppelverzoek (§8.3) en wordt vooraf op de scanner geregistreerd, samen met de naam die op het aanraakscherm verschijnt (§8.4, `0x100c`). Meldingen van het paneel bevatten het host-ID van de gekozen gebruiker. Een computer reageert alleen op meldingen met zijn eigen host-ID (logregel "Recv unmatch SetHostId Trigger … myhostId").
+
+### 8.3 Koppelverzoek `RESERVE` (0x11) zoals ScanSnap Home het bouwt
+
+Offsets vanaf het begin van het pakket. Afwijkingen van wat AirScap nu stuurt (§3) zijn **vet**.
+
+| Offset | Grootte | Inhoud | AirScap nu |
+|---|---|---|---|
+| 0 | 4 | lengte: 384 bij versie `0x0100` | 384 |
+| 4 | 4 | magic (`ssNR`) | `ssNR` |
+| 8 | 4 | opdracht `0x11` | `0x11` |
+| 16 | 8 | sessietoken (ScanSnap Home: MAC van de client + `0000`) | willekeurig |
+| 32 | 2 | **interface-versie, `0x0100`** | `0x0004` |
+| 34 | 1 | appwaarde (bij AirScap `0x05`; waarde bij ScanSnap Home niet vastgesteld) | `0x05` |
+| 36 | 4 | **reserveringsmodus** (zie onder) | 1 |
+| 40 | 4 | 1 = er wordt een wachtwoord-identity meegestuurd | 1 |
+| 44 | 4 | IP-adres client | ok |
+| 48 | 4 | knopmeldingspoort (55265) | ok |
+| 52 | 48 | identity uit het wachtwoord (zelfde berekening als iX500), alleen als offset 40 = 1 | ok |
+| 100 | 4+4 | datum en tijd | ok |
+| 108 | 8 | **host-ID (8 bytes)** | nullen |
+| 116 | 4 | tijdzone-afwijking (versie ≥ 4) | `0xFFFF8170` |
+| 120 | 1 | vlag; bij 1 volgen 256 bytes vanaf offset 128 | 0 |
+
+Reserveringsmodus (offset 36): de laag erboven vertaalt zijn eigen modus 2/3/4/5 naar 5/2/3/4 op de draad; al het andere wordt 0. Welke waarde bij "reserveren voor een profiel" hoort, is nog niet vastgesteld. Kandidaten: 0 (normaal) en 2–5.
+
+Antwoord: 20 bytes, status op offset 8. Een status ≠ 0 wordt als fout doorgegeven. De betekenis van -5 staat niet in de software (er is geen tabel met tekst).
+
+**Waarschijnlijke oorzaak van -5:** AirScap stuurt versie `0x0004` en geen host-ID. Beide wijken af van wat de iX1500 van ScanSnap Home krijgt.
+
+### 8.4 Opdracht `0x41` ("profile info"): kop en subopdrachten
+
+Kop (36 bytes): lengte (36 + gegevens), magic, `0x00000041`, 0, sessietoken (8 bytes op offset 16), 8 nullen, lengte gegevens (offset 32). Daarna volgen de gegevens in een tweede TCP-segment. Antwoord: 20 bytes kop met status op offset 8 en lengte op offset 16, dan de gegevens.
+
+Gegevens = subkop van 16 bytes + inhoud. Subkop: subopdracht (LE, 4 bytes), 8 nullen, lengte (LE, 4 bytes). Bij de algemene profielopdrachten telt die lengte de subkop mee.
+
+| Subopdracht | Betekenis (afgeleid) |
+|---|---|
+| `0x0001` | profielen lezen (JSON, zie §4d) |
+| `0x0002` | lezen, variant (onbekend) |
+| `0x1001` | profielen schrijven |
+| `0x1002` | hostgegevens zetten: JSON `{"version":1,"function_level":2,"current_user_id","host_address","host_port"}` (§4c) |
+| `0x1003`, `0x1004`, `0x1006`, `0x1008`, `0x100d` | overige profielbewerkingen (onbekend) |
+| `0x100c` | **host-ID en naam registreren** voor het aanraakscherm (zie onder) |
+| `0x000c` | (met scanner-IP) onbekend |
+
+`0x100c`, inhoud 196 bytes:
+
+| Offset | Grootte | Inhoud |
+|---|---|---|
+| 0 | 4 | `0c 10 00 00` |
+| 12 | 4 | `b4 00 00 00` (180, lengte zonder subkop) |
+| 16 | 4 | 1 (LE) |
+| 20 | 8 | host-ID |
+| 28 | 1 | "lokaal profiel"-vlag |
+| 29 | 1 | icoon-ID |
+| 30 | 1 | icoonkleur |
+| 32 | 128 | naam op het scherm (tekst, NUL-opgevuld) |
+| 160 | 16 | ScanSnap Cloud-gebruikers-ID (leeg zonder Cloud) |
+| 176 | 16 | onbekend |
+| 192 | 1 | onbekend |
+
+Dit is een **schrijfopdracht**: er komt een gebruiker bij op het aanraakscherm.
+
+### 8.5 Meldingen van de scanner
+
+**UDP 55265** (knopmeldingen, max. 68 bytes): magic op offset 4, code op offset 8, "paneel" op offset 14, volgnummer op offset 16 (dubbele meldingen worden genegeerd), "hostsoort" op offset 17.
+
+| Code | Betekenis |
+|---|---|
+| 1, paneel 0x00 | scanknop ingedrukt |
+| 1, paneel 0x20 | scanknop lang ingedrukt |
+| 0x10 | scanner uit |
+| 0x11, hostsoort 0–3 | scanner geforceerd vrijgegeven door: tool / mobiele app / pc via wifi / pc via usb |
+| 0x20 | automatisch uitgeschakeld |
+| 0x22 | uit wegens batterij |
+| 0x12, 0x31 | onbekend |
+
+**UDP 53220** (stand-by-meldingen, broadcast, max. 68 bytes): magic op offset 4, code op offset 8.
+
+| Code | Betekenis |
+|---|---|
+| 0x21 | aankondiging van de scanner (bekend van de iX500) |
+| 0x23 | **gebruiker gekozen op het scherm**: bevat het host-ID van die gebruiker (8 bytes) |
+| 0x30 | **profiel gekozen op het scherm** ("Notice Profile") |
+
+Afgeleide volgorde bij het aantikken van een profiel: de scanner stuurt 0x23/0x30 op UDP 53220. De computer met het juiste host-ID haalt op welk profiel gekozen is (via statusopvraag/`0x41`), stuurt `RESERVE` met zijn host-ID, en scant via de datapoort. In het monitorproces heet dit "Reserve From Panel", met JSON `{"version":1,"prof_id":"…"}`.
+
+### 8.6 Bijgesteld plan
+
+1. **Proef A, alleen lezen, zonder risico:** luister op UDP 53220 en 55265 en log alle pakketten als hex, terwijl ScanSnap Home in de VM gewoon werkt. Tik een profiel aan. Zo zien we het echte 0x23/0x30-pakket, met het host-ID van de VM-gebruiker.
+2. **Proef B, alleen `RESERVE` aangepast:** versie `0x0100`, host-ID = dat van de VM-gebruiker (uit proef A, of uit het register `SingleModeID` in de VM), modus 0. ScanSnap Home moet dan uit staan. Geeft de scanner status 0, dan is het koppelprobleem opgelost.
+3. **Proef C, schrijven (alleen met toestemming):** een eigen host-ID maken en met `0x100c` een gebruiker "AirScap" op het scherm zetten, plus `0x1002` met eigen IP en poort. Daarna een eigen profiel (`0x1001`).
+4. Daarna de scan zelf: welke datapoortopdrachten na een geslaagde reservering, en hoe de profielinstellingen in de scaninstellingen (`D4`) terechtkomen.
