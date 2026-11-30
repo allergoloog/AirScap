@@ -27,6 +27,8 @@ services:
       # reserve mode. Ignored for the iX500. See docs/ix1500-onderzoek.md.
       AIRSCAP_HOST_ID: ${HOST_ID:-}
       AIRSCAP_RESERVE_MODE: ${RESERVE_MODE:-}
+      # "mac": session token = MAC address of the NAS (experimental, iX1500).
+      AIRSCAP_TOKEN: ${TOKEN_MODE:-}
       TZ: ${TZ:-Europe/Amsterdam}
     volumes:
       # Settings made in the web UI are kept here.
