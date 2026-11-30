@@ -172,7 +172,7 @@ func ParseBroadcastAdvertisement(data []byte) (deviceIP string, err error) {
 	}
 	var wire broadcastWire
 	readWire(data[:48], &wire)
-	if wire.Magic != Magic {
+	if !isKnownMagic(wire.Magic) {
 		return "", errors.New("not a VENS broadcast")
 	}
 	if wire.Command != CmdBroadcast {
@@ -249,7 +249,7 @@ func ParseEventNotification(data []byte) (eventType uint32, eventData uint32, er
 	}
 	var wire eventNotificationWire
 	readWire(data[:48], &wire)
-	if wire.Magic != Magic {
+	if !isKnownMagic(wire.Magic) {
 		return 0, 0, errors.New("not a VENS notification")
 	}
 	return wire.EventType, wire.EventData, nil
@@ -267,8 +267,13 @@ func ValidateWelcome(data []byte) error {
 	if len(data) < WelcomeSize {
 		return errors.New("welcome packet too short")
 	}
-	if [4]byte(data[4:8]) != Magic {
-		return errors.New("welcome packet: bad magic")
+	m := [4]byte(data[4:8])
+	if !isKnownMagic(m) {
+		return fmt.Errorf("welcome packet: bad magic, got %x", data[:WelcomeSize])
+	}
+	if m != ProtocolMagic() {
+		slog.Info("scanner uses a different protocol magic, switching", "magic", string(m[:]))
+		setProtocolMagic(m)
 	}
 	return nil
 }
@@ -276,7 +281,7 @@ func ValidateWelcome(data []byte) error {
 // MarshalReleaseRequest builds a 32-byte release request (register/deregister session).
 func MarshalReleaseRequest(token [8]byte, action uint32) []byte {
 	return writeWire(&releaseRequestWire{
-		controlHeader: controlHeader{Size: 32, Magic: Magic, Command: CmdRelease, Token: token},
+		controlHeader: controlHeader{Size: 32, Magic: ProtocolMagic(), Command: CmdRelease, Token: token},
 		Action:        action,
 	})
 }
@@ -285,7 +290,8 @@ func MarshalReleaseRequest(token [8]byte, action uint32) []byte {
 func MarshalReserveRequest(token [8]byte, clientIP string, notifyPort uint16, identity string, ts time.Time) []byte {
 	p := newPacket(384)
 	p.putU32(0, 384)
-	p.putBytes(4, Magic[:])
+	m := ProtocolMagic()
+	p.putBytes(4, m[:])
 	p.putU32(8, CmdReserve)
 	p.putBytes(16, token[:])
 
@@ -327,7 +333,7 @@ func MarshalReserveRequest(token [8]byte, clientIP string, notifyPort uint16, id
 // MarshalGetWifiStatusRequest builds a 32-byte WiFi status request.
 func MarshalGetWifiStatusRequest(token [8]byte) []byte {
 	return writeWire(&getWifiStatusRequestWire{
-		controlHeader: controlHeader{Size: 32, Magic: Magic, Command: CmdGetWifiStatus, Token: token},
+		controlHeader: controlHeader{Size: 32, Magic: ProtocolMagic(), Command: CmdGetWifiStatus, Token: token},
 	})
 }
 
@@ -355,7 +361,7 @@ func ParseReserveResponse(data []byte) (status uint32, err error) {
 func marshalDataRequest(token [8]byte, command uint32, params []byte) []byte {
 	hdr := writeWire(&dataHeader{
 		Size:      uint32(36 + len(params)),
-		Magic:     Magic,
+		Magic:     ProtocolMagic(),
 		Direction: 1,
 		Token:     token,
 		Command:   command,
@@ -642,7 +648,8 @@ func MarshalScanConfig(token [8]byte, cfg ScanConfig) []byte {
 
 	// Data channel header [0:36]
 	p.putU32(0, uint32(total))
-	p.putBytes(4, Magic[:])
+	m := ProtocolMagic()
+	p.putBytes(4, m[:])
 	p.putU32(8, 1) // direction = client
 	p.putBytes(16, token[:])
 	p.putU32(32, CmdGetSet)
@@ -811,8 +818,8 @@ func ParsePageHeader(data []byte) (*PageHeader, error) {
 	if err := readWire(data[:PageHeaderSize], &wire); err != nil {
 		return nil, fmt.Errorf("page header: %w", err)
 	}
-	if wire.Magic != Magic {
-		return nil, errors.New("page header: bad magic")
+	if !isKnownMagic(wire.Magic) {
+		return nil, fmt.Errorf("page header: bad magic %x", wire.Magic[:])
 	}
 	return &PageHeader{
 		TotalLength: wire.TotalLength,
