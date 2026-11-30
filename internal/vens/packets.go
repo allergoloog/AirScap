@@ -209,6 +209,13 @@ func MarshalDiscoverySSNR(clientIP string, token [8]byte, clientPort uint16) []b
 	return p
 }
 
+// MarshalHeartbeatSSNR builds the 32-byte ssNR heartbeat (offset 4 = 1).
+func MarshalHeartbeatSSNR(clientIP string, token [8]byte, clientPort uint16) []byte {
+	p := packet(MarshalDiscoverySSNR(clientIP, token, clientPort))
+	p.putU32(4, 1)
+	return p
+}
+
 // ParseDeviceInfo parses a device info response (UDP:55264): 132 bytes from
 // the iX500, 144 bytes from the iX1500.
 func ParseDeviceInfo(data []byte) (*DeviceInfo, error) {

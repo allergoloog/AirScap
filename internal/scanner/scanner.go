@@ -50,6 +50,22 @@ var TokenFromMAC bool
 // (iX1500); the iX500 path is unchanged. Experimental (test C2).
 var ReleaseBeforeReserve bool
 
+// HeartbeatAfterReserve starts the UDP heartbeat only after an accepted
+// RESERVE, and in the ssNR format, as ScanSnap Home does. Only for ssNR
+// scanners (iX1500). Experimental (test C3).
+var HeartbeatAfterReserve bool
+
+// stopHeartbeat stops and clears the heartbeat, if one is running.
+func (s *Scanner) stopHeartbeat() {
+	s.mu.Lock()
+	hb := s.heartbeat
+	s.heartbeat = nil
+	s.mu.Unlock()
+	if hb != nil {
+		hb.Stop()
+	}
+}
+
 // New creates a Scanner targeting the given host with a pre-computed identity.
 func New(host string, dataPort, controlPort uint16, identity string) *Scanner {
 	var token [8]byte
@@ -111,24 +127,28 @@ func (s *Scanner) Connect(ctx context.Context) error {
 		s.control = vens.NewControlSession(s.host, s.controlPort)
 	}
 
-	// Step 2: Start heartbeats
-	slog.Debug("starting heartbeat...")
-	hb, err := vens.StartHeartbeat(ctx, s.host, s.token, 0)
-	if err != nil {
-		return fmt.Errorf("heartbeat: %w", err)
+	// Step 2: Start heartbeats. With HeartbeatAfterReserve an ssNR scanner
+	// gets no heartbeat until RESERVE is accepted, as with ScanSnap Home.
+	ssnr := info.Format == string(vens.MagicSSNR[:])
+	lateHeartbeat := HeartbeatAfterReserve && ssnr
+	if !lateHeartbeat {
+		slog.Debug("starting heartbeat...")
+		hb, err := vens.StartHeartbeat(ctx, s.host, s.token, 0)
+		if err != nil {
+			return fmt.Errorf("heartbeat: %w", err)
+		}
+		s.mu.Lock()
+		s.heartbeat = hb
+		s.mu.Unlock()
+		time.Sleep(300 * time.Millisecond)
+	} else {
+		slog.Debug("no heartbeat before RESERVE (ssNR)")
 	}
-	s.mu.Lock()
-	s.heartbeat = hb
-	s.mu.Unlock()
-	time.Sleep(300 * time.Millisecond)
 
 	// Step 2b (ssNR only, optional): RELEASE action 1 before RESERVE
-	if ReleaseBeforeReserve && info.Format == string(vens.MagicSSNR[:]) {
+	if ReleaseBeforeReserve && ssnr {
 		if err := s.control.Register(s.token); err != nil {
-			hb.Stop()
-			s.mu.Lock()
-			s.heartbeat = nil
-			s.mu.Unlock()
+			s.stopHeartbeat()
 			s.blockRetryIfSSNR("RELEASE failed: " + err.Error())
 			return fmt.Errorf("release: %w", err)
 		}
@@ -139,20 +159,25 @@ func (s *Scanner) Connect(ctx context.Context) error {
 	localIP := vens.GetLocalIP(s.host)
 	accepted, err := s.control.Configure(s.token, localIP, vens.ClientNotifyPort, s.identity)
 	if err != nil {
-		hb.Stop()
-		s.mu.Lock()
-		s.heartbeat = nil
-		s.mu.Unlock()
+		s.stopHeartbeat()
 		s.blockRetryIfSSNR("RESERVE failed: " + err.Error())
 		return fmt.Errorf("configure: %w", err)
 	}
 	if !accepted {
-		hb.Stop()
-		s.mu.Lock()
-		s.heartbeat = nil
-		s.mu.Unlock()
+		s.stopHeartbeat()
 		s.blockRetryIfSSNR("RESERVE rejected")
 		return ErrPairingRejected
+	}
+
+	if lateHeartbeat {
+		slog.Debug("starting ssNR heartbeat after RESERVE...")
+		hb, err := vens.StartHeartbeatSSNR(ctx, s.host, s.token, 0)
+		if err != nil {
+			return fmt.Errorf("heartbeat: %w", err)
+		}
+		s.mu.Lock()
+		s.heartbeat = hb
+		s.mu.Unlock()
 	}
 
 	// Step 4: Data channel setup (with status check interleaved, matching Python flow)
@@ -164,10 +189,7 @@ func (s *Scanner) Connect(ctx context.Context) error {
 		time.Sleep(2 * time.Second)
 		devInfo, err = dataCh.GetDeviceInfo()
 		if err != nil {
-			hb.Stop()
-			s.mu.Lock()
-			s.heartbeat = nil
-			s.mu.Unlock()
+			s.stopHeartbeat()
 			return fmt.Errorf("device info: %w", err)
 		}
 	}

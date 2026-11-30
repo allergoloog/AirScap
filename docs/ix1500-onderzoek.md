@@ -472,6 +472,7 @@ Na elke weigering antwoordt de scanner ca. 1,5 min niet op zoekverzoeken, tot hi
 | `TOKEN_MODE=mac` → `AIRSCAP_TOKEN` | token = MAC NAS + `0000` | eerder |
 | `RESERVE_PASSWORD=off` → `AIRSCAP_RESERVE_PASSWORD` | C1 | `c0a2bc8` |
 | `RESERVE_RELEASE=on` → `AIRSCAP_RESERVE_RELEASE` | C2 | `11ac0b8` |
+| `HEARTBEAT=after` → `AIRSCAP_HEARTBEAT` | C3: geen hartslag vóór `RESERVE`, daarna een `ssNR`-hartslag | zie git log |
 
 Alles werkt alleen bij `ssNR`; de iX500 krijgt hetzelfde als vroeger (tests). De CI bouwt bij elke push `ghcr.io/allergoloog/airscap:ix1500-reserve-hostid`. In Portainer na een push: stack bijwerken met **Re-pull image**, en controleren met `env | grep AIRSCAP_` in de console en de `… for ssNR scanners`-regels bovenaan de log. Let op: in de compose-file staat `AIRSCAP_X: ${X:-}`; de variabele in Portainer heet dus zonder `AIRSCAP_`.
 

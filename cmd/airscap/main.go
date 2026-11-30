@@ -80,6 +80,11 @@ func main() {
 		slog.Info("RELEASE before RESERVE for ssNR scanners")
 	}
 
+	if strings.EqualFold(os.Getenv("AIRSCAP_HEARTBEAT"), "after") {
+		scanner.HeartbeatAfterReserve = true
+		slog.Info("heartbeat only after RESERVE for ssNR scanners")
+	}
+
 	if strings.EqualFold(os.Getenv("AIRSCAP_TOKEN"), "mac") {
 		scanner.TokenFromMAC = true
 		slog.Info("session token from MAC address")

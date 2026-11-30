@@ -33,6 +33,9 @@ services:
       # "on": send RELEASE (session registration) right before RESERVE, as
       # ScanSnap Home does (experimental, iX1500 only).
       AIRSCAP_RESERVE_RELEASE: ${RESERVE_RELEASE:-}
+      # "after": no heartbeat before RESERVE, and an ssNR heartbeat after it,
+      # as ScanSnap Home does (experimental, iX1500 only).
+      AIRSCAP_HEARTBEAT: ${HEARTBEAT:-}
       # "mac": session token = MAC address of the NAS (experimental, iX1500).
       AIRSCAP_TOKEN: ${TOKEN_MODE:-}
       TZ: ${TZ:-Europe/Amsterdam}
