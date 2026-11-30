@@ -4,12 +4,13 @@ AirScap is een bridge in Go voor ScanSnap-scanners via wifi. Het spreekt het eig
 
 ## Huidige opdracht: iX1500
 
-Lees eerst `docs/ix1500-onderzoek.md`, vooral **§9 (overdracht)**: daar staat de stand van zaken en de volgende stap. Kort:
+Lees eerst `docs/ix1500-onderzoek.md`, vooral **§10** (actuele stand) en §9 (overdracht). Kort:
 
-- Zoeken en het welkomstpakket werken. Het koppelen (`RESERVE`, 0x11) nog niet.
-- Met interface-versie `0x0100` en het host-ID van de ScanSnap Home-gebruiker in `RESERVE` geeft de iX1500 nu status **-7** (eerst -5). Het token (willekeurig of MAC) maakt geen verschil.
-- **Volgende stap:** de echte `RESERVE` van ScanSnap Home opnemen bij een scan via het aanraakscherm en veld voor veld vergelijken (§9.4).
-- Code van de proeven staat op branch `ix1500-reserve-hostid` (PR #7, nog niet gemerged). Deze documentatie staat op branch `docs-ix1500` (PR #6). Testimage: `ghcr.io/allergoloog/airscap:ix1500-reserve-hostid`.
+- Zoeken en het welkomstpakket werken. Het koppelen (`RESERVE`, 0x11) nog niet: de iX1500 geeft status **-7**.
+- Er is een opname van ScanSnap Home die wél koppelt (§10.2–10.4): vóór `RESERVE` stuurt het `0x41`/`0x1002`, `0x41`/`0x0001` en RELEASE (actie 1); geen wachtwoord, appwaarde `0x1e`, andere tijdzone, en geen hartslag vóór `RESERVE`.
+- Proef C1 (geen wachtwoord): nog steeds -7. Proef C2 (plus RELEASE vooraf): de scanner sluit de verbinding na de RELEASE.
+- **Volgende stap:** proef C3, geen `VENS`-hartslag vóór `RESERVE` (§10.6). Daarna pas C4 (`0x1002`, schrijfopdracht, alleen met toestemming).
+- Code en documentatie staan op branch `ix1500-reserve-hostid` (PR #7, nog niet gemerged). Testimage: `ghcr.io/allergoloog/airscap:ix1500-reserve-hostid`. Instellingen voor de proeven: §10.7.
 
 De gebruiker heeft een iX1500 op `192.168.2.153`. AirScap draait als Portainer-stack op de NAS `192.168.2.100` (host-netwerk, web-UI op poort 8091). ScanSnap Home draait in een Windows-VM op dezelfde NAS, op `192.168.2.181`. Behalve bij opnames moet ScanSnap Home uit staan: de scanner praat met één programma tegelijk.
 

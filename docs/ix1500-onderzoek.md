@@ -305,7 +305,7 @@ Kandidaten voor -7, het eerst te testen bovenaan:
 - **Proef B2** (`RESERVE` met `ssNR`, versie `0x0100`, modus 0, host-ID, token = MAC van de NAS + `0000`, één poging na uit/aan): weer status **-7**. Het token is dus niet de oorzaak.
 - Volgende stap: de echte `RESERVE` van ScanSnap Home opnemen bij een scan via het aanraakscherm (alleen meekijken), en die veld voor veld vergelijken met die van AirScap.
 
-## 9. Overdracht (30 november 2026, eind van de avond)
+## 9. Overdracht (30 november 2026, eind van de avond; zie ook §10)
 
 Voor wie hier verder gaat (Claude Code of een mens). Dit is de stand na een avond proeven tegen de echte scanner.
 
@@ -376,3 +376,103 @@ Daarna `RESERVE` van AirScap één veld per proef gelijkmaken, telkens één pog
 
 De ontlede bestanden staan niet in de repo (alleen protocolkennis, geen code van PFU). Nodig: de installatiemap van ScanSnap Home (de gebruiker heeft die als zip). Relevante bestanden: `PfuSsNetIF.dll` (pakketten, met namen in de exporttabel, o.a. `ReserveScanner`, `ExecProfileInfoCmd`), `SshCtlNet.dll`, `PfuSsMon.exe` (monitor, paneelmeldingen), `Pfu.ScanSnap.ConfigControl.dll` en `PfuSshProfile.dll` (.NET; host-ID). Gebruikt: Ghidra 11 headless voor de native bestanden, een IL-disassembler (bijv. Python `dnfile`) voor .NET.
 
+
+## 10. Opname van ScanSnap Home en proeven C1/C2 (30 november 2026, laat)
+
+Stand na de eerste opname van een geslaagde koppeling. **Dit is de actuele stand; §9 is daarmee deels achterhaald.**
+
+### 10.1 Hoe de opname is gemaakt
+
+In de draaiende `airscap`-container (host-netwerk), nadat AirScap na een geweigerde `RESERVE` was gestopt met proberen (dan laat hij de scanner met rust). Portainer → Containers → `airscap` → Console (`/bin/sh`, root):
+
+```
+apk add --no-cache tcpdump
+tcpdump -ni eth0 -s 0 -U -w /data/ix1500-scan.pcap 'host 192.168.2.153 and (tcp portrange 53218-53219 or udp port 52217 or udp port 55264 or udp port 53220 or udp port 55265)'
+# ScanSnap Home in de VM starten, op het scherm gebruiker/profiel kiezen, 1 vel scannen, Ctrl+C
+tcpdump -nr /data/ix1500-scan.pcap -X 'tcp port 53219 and host 192.168.2.181'
+tcpdump -nr /data/ix1500-scan.pcap -X 'udp and host 192.168.2.153'
+```
+
+De NAS-interface heet `eth0` (BusyBox: `ip -o -4 addr`). De container ziet het verkeer van de VM. Bijlagen komen in Claude Code-sessies niet altijd door; de tekst plakken werkt. Het `.pcap` staat op de NAS in het volume van `/data` (niet committen).
+
+### 10.2 Wat ScanSnap Home doet als op het scherm een gebruiker wordt gekozen
+
+Alle TCP-verbindingen gaan naar 53219, één opdracht per verbinding, steeds eerst het welkomstpakket (`ssNR`, 16 bytes). Token overal: MAC van de VM + `0000`.
+
+| Tijd | Richting | Wat | Antwoord |
+|---|---|---|---|
+| −3 s | scanner → broadcast UDP 53220 | code `0x23` (gebruiker gekozen), 48 bytes, zie §10.4 | |
+| 0 s | PC → scanner | `0x41` subopdracht `0x1002`: JSON `{"version":1,"function_level":2,"current_user_id":…,"host_address":"<IP PC>","host_port":55265}` | status 0, gegevens: subkop `0x1002` |
+| | PC → scanner | `0x41` / `0x0001`: lezen | JSON `{"conn_user":{"select":{"id":<host-ID>,"kind":1},"users":[{"app_ver":1,"color_id":2,"host_id":…,"icon_id":8,"name":<computernaam>,"prof_stat":1,"scloud_user":""}]},"profiles":[],"version":3}` |
+| | PC → scanner | `0x12` RELEASE, actie 1 (32 bytes) | 16 bytes, status 0 |
+| +3 s | PC → scanner | **`RESERVE`, modus 5** | **status 0**, offset 12 = `0x0100` |
+| | PC → scanner | `0x41` / `0x1001`: alle profielen wegschrijven (JSON, ~5,6 kB) | status 0 |
+| | PC → scanner | RELEASE, actie 1 | status 0 |
+| +6 s | PC → scanner | **`RESERVE`, modus 0** | **status 0** |
+| | PC → scanner | `0x30` (32 bytes) | 32 bytes, status 0, offset 16 = 2 |
+| +9 s | PC → scanner | `0x41` / `0x1008`: JSON `{"feed":…,"prof_id":…,"req_mode":2,"scan_info":[…],"version":1}` | status 0 |
+| +12 s | scanner → PC UDP 55265 | code `0x01` (knop/start), zie §10.4 | |
+| | PC → scanner | `0x41` / `0x0002`: lezen | JSON met alleen het gekozen profiel |
+
+Daarna stuurt de PC hartslagen (UDP 52217, `ssNR`, offset 4 = 1) en scant via 53218 (niet uitgewerkt).
+
+Subopdrachten van `0x41` staan little-endian in de subkop: op de draad `02 10 00 00` = `0x1002` (§4c noemde dat `0x0210`).
+
+### 10.3 `RESERVE`: ScanSnap Home (geaccepteerd) en AirScap (-7)
+
+| Off | Veld | ScanSnap Home | AirScap (B2) |
+|---|---|---|---|
+| 16 | token | MAC PC + `0000` | MAC NAS + `0000` (`AIRSCAP_TOKEN=mac`) |
+| 32 | interface-versie | `0x0100` | `0x0100` |
+| 34 | appwaarde (KeepAlive) | **`0x1e`** | `0x05` |
+| 36 | modus | 5, later 0 (beide geaccepteerd) | 0 |
+| 40 | wachtwoordvlag | **0** | 1 (sinds C1 instelbaar: 0) |
+| 52–99 | identity | leeg | 12 cijfers (sinds C1 instelbaar: leeg) |
+| 100–106 | datum/tijd | lokale tijd van de PC | lokale tijd NAS |
+| 108 | host-ID | dat van de gebruiker | hetzelfde (`AIRSCAP_HOST_ID`) |
+| 116 | tijdzone | **`0x00007080`** | `0xFFFF8170` |
+| 120–383 | vlag en blok | nullen | nullen |
+
+Tijdzone: de VM stond op Pacific-tijd (13:32 lokaal = 21:32 UTC). Offset 116 is dus het verschil met UTC in seconden (UTC = lokaal + waarde): PST +28800 = `0x7080`, Japan −32400 = `0xFFFF8170`, Nederland in de winter −3600 = `0xFFFFF1F0`. AirScap combineert nu Nederlandse tijd met de Japanse waarde (10 uur fout). Bij de iX500 maakte dat niet uit.
+
+Het geaccepteerde pakket staat geanonimiseerd in `internal/vens/reserve_ssh_capture_test.go`; de test laat zien dat AirScap (met `AIRSCAP_RESERVE_PASSWORD=off`, modus 5) alleen nog op offset 34 en 116–119 afwijkt.
+
+### 10.4 Overige pakketten uit de opname
+
+- **Zoeken (UDP 52217), ScanSnap Home:** elke 5 s twee pakketten van 32 bytes, `VENS` en `ssNR`: offset 8 IP PC, 12 token, 22 `0x00ff`, 24 `0x0010` (VENS) of `0x0100` (ssNR). AirScap zet op 22 de clientpoort; de scanner antwoordt toch (naar de bronpoort).
+- **Hartslag ScanSnap Home:** alleen **na** `RESERVE`, en als `ssNR` met offset 4 = 1 en `0x0100` op 24. Antwoord van de scanner: 12 bytes `ssNR 8001 0000 …`. **AirScap stuurt al vóór `RESERVE` elke 0,5 s een `VENS`-hartslag** (offset 4 = 1, `0x0010`).
+- **UDP 53220, code `0x23`** (48 bytes, broadcast): 0 lengte, 4 `ssNR`, 8 code, 12 `2`, 16 IP scanner, 20 MAC scanner + `0000`, 28 host-ID van de gekozen gebruiker. Drie keer met 0,5 s ertussen. Proef A uit §8.6 is hiermee gedaan.
+- **UDP 55265, code `0x01`** naar de PC (48 bytes): 12 `3`, 16 IP scanner, 20 MAC scanner + `0000`. Drie keer.
+- **RELEASE (`0x12`)**: 32 bytes, offset 24 actie (1). Antwoord 16 bytes, status op 8. AirScap bouwt precies hetzelfde pakket (test `internal/vens/release_ssnr_test.go`).
+
+### 10.5 Proeven en resultaten (steeds één poging na uit/aan, ScanSnap Home dicht)
+
+| Proef | Wijziging t.o.v. B2 | Resultaat |
+|---|---|---|
+| C1 | `RESERVE` zonder wachtwoord (vlag 0, geen identity): `AIRSCAP_RESERVE_PASSWORD=off` | **-7** (zelfde antwoord: `…fffffff9 01000000 …`) |
+| C2 | als C1, plus RELEASE actie 1 vlak vóór `RESERVE`: `AIRSCAP_RESERVE_RELEASE=on` | scanner **sluit de verbinding** na de RELEASE (EOF, geen antwoord); `RESERVE` niet verstuurd |
+
+Na elke weigering antwoordt de scanner ca. 1,5 min niet op zoekverzoeken, tot hij uit en aan is gezet; één poging per keer laat hem verder heel.
+
+### 10.6 Duiding en volgende stap
+
+- De RELEASE van C2 is op het token na gelijk aan die van ScanSnap Home, maar wordt met EOF beantwoord. Eerder kreeg een `RESERVE` met `VENS`-magic ook EOF. **De scanner weigert dus vermoedelijk de client of het token zelf, nog vóór hij naar de inhoud van `RESERVE` kijkt.** -7 is een code die ScanSnap Home niet kent; die komt het dus nooit tegen. (Afleiding, niet bewezen.)
+- Verschillen in de toestand vóór de RELEASE/`RESERVE`:
+  1. AirScap stuurt vanaf het zoeken elke 0,5 s een **`VENS`-hartslag** met token; ScanSnap Home stuurt vóór `RESERVE` geen hartslag.
+  2. ScanSnap Home stuurt eerst **`0x41`/`0x1002`** (user_id, IP, poort) en `0x41`/`0x0001`. Mogelijk moet het IP van de client bij de gebruiker/het host-ID geregistreerd zijn.
+- **Volgende proef C3 (geen schrijfopdracht):** als C2, maar zonder hartslag vóór `RESERVE` (pas na een geslaagde `RESERVE`, en dan als `ssNR`). Krijgt de RELEASE nu wel een antwoord, dan was de `VENS`-hartslag het probleem.
+- **Daarna C4 (schrijfopdracht, alleen met uitdrukkelijke toestemming van de gebruiker):** `0x41`/`0x1002` met de `current_user_id` van de gebruiker en het IP van de NAS, vóór RELEASE/`RESERVE`. ScanSnap Home schrijft bij elke verbinding zijn eigen IP weer terug, dus de VM herstelt zich vanzelf; zeker is dat niet.
+- Daarna eventueel: appwaarde `0x1e` (offset 34), tijdzone (offset 116).
+
+### 10.7 Stand van de code (branch `ix1500-reserve-hostid`)
+
+| Instelling (Portainer-variabele → omgevingsvariabele) | Wat | Commit |
+|---|---|---|
+| `HOST_ID` → `AIRSCAP_HOST_ID` | host-ID (16 hex, `SingleModeID`) | eerder |
+| `TOKEN_MODE=mac` → `AIRSCAP_TOKEN` | token = MAC NAS + `0000` | eerder |
+| `RESERVE_PASSWORD=off` → `AIRSCAP_RESERVE_PASSWORD` | C1 | `c0a2bc8` |
+| `RESERVE_RELEASE=on` → `AIRSCAP_RESERVE_RELEASE` | C2 | `11ac0b8` |
+
+Alles werkt alleen bij `ssNR`; de iX500 krijgt hetzelfde als vroeger (tests). De CI bouwt bij elke push `ghcr.io/allergoloog/airscap:ix1500-reserve-hostid`. In Portainer na een push: stack bijwerken met **Re-pull image**, en controleren met `env | grep AIRSCAP_` in de console en de `… for ssNR scanners`-regels bovenaan de log. Let op: in de compose-file staat `AIRSCAP_X: ${X:-}`; de variabele in Portainer heet dus zonder `AIRSCAP_`.
+
+De productiestack draait met poort 8091 en `LOG_LEVEL=debug`. Werkwijze per proef: ScanSnap Home in de VM dicht → scanner uit/aan → stack bijwerken → log vanaf `reserve request`/`register request` tot `pairing …` bekijken.
