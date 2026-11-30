@@ -3,6 +3,7 @@ package scanner
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -30,14 +31,32 @@ type Scanner struct {
 	scanParams       *vens.ScanParams // capabilities from INQUIRY VPD 0xF0
 	wifiState        uint32           // last GET_WIFI_STATUS state (signal strength, 0 to 3)
 
+	pairingBlocked bool // set after an ssNR scanner rejected RESERVE; stops auto-retry
+
 	reconnCancel context.CancelFunc
 	reconnDone   chan struct{}
 }
+
+// ErrPairingRejected is returned when the scanner refuses the RESERVE request.
+var ErrPairingRejected = errors.New("pairing rejected by scanner")
+
+// TokenFromMAC makes the session token the MAC address of the local
+// interface plus two zero bytes, as ScanSnap Home does, instead of six random
+// bytes. Experimental (iX1500); set from AIRSCAP_TOKEN=mac.
+var TokenFromMAC bool
 
 // New creates a Scanner targeting the given host with a pre-computed identity.
 func New(host string, dataPort, controlPort uint16, identity string) *Scanner {
 	var token [8]byte
 	rand.Read(token[:6])
+	if TokenFromMAC {
+		if mac, err := vens.LocalMAC(vens.GetLocalIP(host)); err == nil {
+			copy(token[:6], mac)
+			token[6], token[7] = 0, 0
+		} else {
+			slog.Warn("token from MAC failed, using random token", "err", err)
+		}
+	}
 	slog.Debug("scanner created", "host", host, "dataPort", dataPort, "controlPort", controlPort, "token", fmt.Sprintf("%x", token))
 	return &Scanner{
 		host:        host,
@@ -107,6 +126,7 @@ func (s *Scanner) Connect(ctx context.Context) error {
 		s.mu.Lock()
 		s.heartbeat = nil
 		s.mu.Unlock()
+		s.blockRetryIfSSNR("RESERVE failed: " + err.Error())
 		return fmt.Errorf("configure: %w", err)
 	}
 	if !accepted {
@@ -114,7 +134,8 @@ func (s *Scanner) Connect(ctx context.Context) error {
 		s.mu.Lock()
 		s.heartbeat = nil
 		s.mu.Unlock()
-		return fmt.Errorf("pairing rejected — wrong password/identity")
+		s.blockRetryIfSSNR("RESERVE rejected")
+		return ErrPairingRejected
 	}
 
 	// Step 4: Data channel setup (with status check interleaved, matching Python flow)
@@ -292,7 +313,26 @@ func (s *Scanner) healthCheck() {
 	s.mu.Unlock()
 }
 
+// blockRetryIfSSNR stops automatic reconnects for ssNR scanners (iX1500).
+// The iX1500 stops answering discovery after a series of failed RESERVE
+// requests and only recovers after a power cycle, so it gets one attempt.
+func (s *Scanner) blockRetryIfSSNR(reason string) {
+	if vens.ProtocolMagic() != vens.MagicSSNR {
+		return
+	}
+	s.mu.Lock()
+	s.pairingBlocked = true
+	s.mu.Unlock()
+	slog.Warn("iX1500: not retrying automatically, restart AirScap to try again", "reason", reason)
+}
+
 func (s *Scanner) tryReconnect(ctx context.Context) {
+	s.mu.Lock()
+	blocked := s.pairingBlocked
+	s.mu.Unlock()
+	if blocked {
+		return
+	}
 	slog.Info("attempting reconnection...", "host", s.host)
 	if err := s.Connect(ctx); err != nil {
 		slog.Debug("reconnect failed", "host", s.host, "err", err)

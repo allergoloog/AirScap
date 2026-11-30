@@ -295,9 +295,19 @@ func MarshalReserveRequest(token [8]byte, clientIP string, notifyPort uint16, id
 	p.putU32(8, CmdReserve)
 	p.putBytes(16, token[:])
 
-	// Config block
-	p.putU32(32, 0x00040500)
-	p.putU32(36, 0x00000001)
+	// Config block: interface version (2 bytes), app value 0x05, reserve mode.
+	// ssNR scanners (iX1500) get version 0x0100, the host ID at offset 108 and
+	// ScanSnap Home's reserve mode; VENS scanners keep the iX500 values.
+	ssnr := m == MagicSSNR
+	ifVersion, mode := ifVersionVENS, uint32(1)
+	var hostID [8]byte
+	if ssnr {
+		ifVersion = ifVersionSSNR
+		hostID, mode = ssnrReserveSettings()
+	}
+	p.putU16(32, ifVersion)
+	p[34] = 0x05
+	p.putU32(36, mode)
 	p.putU32(40, 0x00000001)
 	ip := ipToBytes(clientIP)
 	p.putBytes(44, ip[:])
@@ -324,6 +334,9 @@ func MarshalReserveRequest(token [8]byte, clientIP string, notifyPort uint16, id
 	p[104] = byte(ts.Hour())
 	p[105] = byte(ts.Minute())
 	p[106] = byte(ts.Second())
+
+	// Host ID (ssNR only; zero for VENS)
+	p.putBytes(108, hostID[:])
 
 	// Client type constant
 	p.putU32(116, 0xFFFF8170)
