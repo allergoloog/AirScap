@@ -416,3 +416,48 @@ Een eigen gebruiker aanmaken ("claim") gaat bij ScanSnack zo: koppelstand (`RESE
 
 ScanSnack is MIT-gelicentieerd. Overnemen van ideeën en structuur mag; bij het overnemen van code de licentie- en auteursvermelding meenemen.
 
+## 11. Plan: de iX1500-aanpak van ScanSnack naar Go overzetten
+
+ScanSnack scant aantoonbaar met een iX1500 (live getest, golden tests op geanonimiseerde opnames). In plaats van ScanSnap Home verder te ontleden, nemen we hun werkende volgorde over. Zowel ScanSnack als AirScap zijn MIT; ideeën, volgorde en testvectoren mogen we overnemen, met naamsvermelding (in `README.md` en bovenaan de nieuwe Go-bestanden). Hun code staat in `src/scansnap/adapters/ix1500/` (wire, control, scsi, device, scanner, button, discovery, identity).
+
+### 11.1 Opbouw in AirScap
+
+Nieuw pakket `internal/ssnr/` (los van `internal/vens/`, zodat de iX500 ongemoeid blijft):
+
+| Bestand | Inhoud | Bij ScanSnack |
+|---|---|---|
+| `wire.go` | clientkop 32 B (lengte, `ssNR`, opdracht, 0, MAC 6 B, 0, extra 4 B, 0), serverkop 16 B, frame lezen | `wire.py` |
+| `control.go` | één TCP-verbinding per opdracht: `0x13`, `0x30`, `0x12`, `0x11` (inhoud 352 B), `0x41` JSON (`0x0100` lezen, `0x0110` schrijven, `0x0210` aanmelden, `0x0610` profiel kiezen) | `control.py` |
+| `scsi.go` | blijvende verbinding op 53218: SCSI-kader (CDB-lengte, in-lengte, **uit-lengte**, CDB 16 B, data), INQUIRY, VPD f0, `E7`, C2-polling elke 250 ms, REQUEST SENSE | `scsi.py` |
+| `session.go` | opstartvolgorde als ScanSnap Home: kanaal A (INQUIRY, VPD f0, E7, C2) → `0x13` → `0x0100` → `0x0210` → `0x11` modus 0 → kanaal A dicht, kanaal B (alleen C2) → UDP-heartbeat (`ssNR`, seq 1, vlag `0x1000`, elke 0,5 s) → elke 10 s `0x0210` | `device.py` |
+| `scan.go` | `0x0100` → `0x0610` → C2 stoppen → `D5 D8 E9 D4 03`, per vel `E0` + `28`-leesopdrachten (voor- en achterkant om en om) + beeldinfo → `D6` → C2 hervatten. Beelden zijn JPEG, 180° gedraaid, met achtergrondrand | `scanner.py` |
+| `button.go` | UDP 48 B op `host_port` (55265): `ssNR`, opdracht 1, teller op offset 16; herhalingen met dezelfde teller negeren | `button.py` |
+| `identity.go` | host-ID (8 B), gebruikers-ID (32 hex), MAC, naam; bewaard in `/data/ssnr-identity.json` | `identity.py` |
+| `claim.go` | eigen gebruiker + profiel (schrijfactie, zie 11.3) | `control.claim` |
+
+In `internal/scanner/` een klein interface met twee implementaties: het bestaande VENS-pad en een ssNR-pad. `Scanner` kiest op `DeviceInfo.Format`. Pagina's gaan als `vens.Page` (of een gedeeld type) naar de bestaande PDF/Paperless/FTP-afhandeling; draaien en bijsnijden gebeurt in het ssNR-pad. De knop van het aanraakscherm roept dezelfde `onButtonPress` aan als de iX500-knop.
+
+De experimenten van PR #7 (`AIRSCAP_HOST_ID`, `AIRSCAP_TOKEN`, `AIRSCAP_RESERVE_MODE`, het ssNR-stuk in `MarshalReserveRequest`) zijn daarna overbodig. De twee algemene verbeteringen houden we: `RESERVE` pas bouwen na het welkomstpakket, en niet eindeloos opnieuw proberen.
+
+### 11.2 Tests zonder scanner
+
+- Byte-voor-byte tests voor de `0x11`-inhoud, `0x41`-kaders, SCSI-kaders, E9/D4-blokken en het knoppakket, met de waarden uit ScanSnack's beschrijving.
+- ScanSnack heeft geanonimiseerde opnames als JSON (`tests/fixtures/captures/01_pairing.json` tot `04_…`, zonder beeldgegevens). Die kunnen als testvectoren dienen (MIT, met vermelding); anders eigen fixtures uit onze opnames, geanonimiseerd.
+- Een nepscanner (TCP 53218/53219) die die opnames afspeelt, voor de volgorde van de sessie.
+
+### 11.3 Identiteit: twee wegen
+
+1. **Identiteit van de VM lenen (geen schrijfactie op profielen).** AirScap gebruikt het host-ID en gebruikers-ID van de ScanSnap Home-gebruiker (register, `HKCU\Software\PFU\ScanSnap Home`; naam van de waarde voor het gebruikers-ID nog na te gaan). Die gebruiker en zijn profielen staan al op de scanner. Wel stuurt AirScap bij het verbinden "host aanmelden" (`0x0210`) met het IP van de NAS, zoals ScanSnap Home dat elke 10 s doet. Geschikt als de VM toch verdwijnt. Eerste proef: C1 (§10.1).
+2. **Eigen gebruiker "AirScap" (claim).** Schrijft de gebruikerslijst en een eigen profiel naar de scanner, in de koppelstand. Alleen met **uitdrukkelijke toestemming** van de gebruiker. Altijd de koppelstand afsluiten (`0x30` → `0x12` → `0x11` modus 0), ook na een fout; anders hangt het scherm op "Bezig" tot uit/aan. Gebruikersnaam max. 30 tekens; de lijst niet herschikken. Vooraf de huidige lijst (`0x0100`) bewaren als back-up.
+
+### 11.4 Volgorde van werken
+
+1. `wire`, `control` (alleen lezen: `0x13`, `0x0100`, `0x30`) met tests; proef: gebruikers en profielen uitlezen en loggen (geanonimiseerd).
+2. `scsi` + `session` met de VM-identiteit (weg 1); proef C1: verbinden, C2-status bytes 32–39 = host-ID van de VM, `RESERVE` geeft 0.
+3. `scan` + omzetten naar pagina's; proef: één vel scannen via de web-UI.
+4. `button`; proef: profiel aantikken + Scan op het scherm → PDF in de Paperless-map.
+5. Pas daarna, met toestemming: `claim` (weg 2) en een instelling in de web-UI om de AirScap-gebruiker aan te maken.
+6. Opruimen: experimenten uit PR #7 eruit, documentatie bijwerken, README (iX1500 ondersteund, met vermelding van ScanSnack).
+
+Per proef één poging. Na een mislukte sessie 2 minuten wachten of de scanner uit en aan zetten (zie §10 over de stilte na een sessie).
+
