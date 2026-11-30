@@ -282,3 +282,18 @@ Afgeleide volgorde bij het aantikken van een profiel: de scanner stuurt 0x23/0x3
 2. **Proef B, alleen `RESERVE` aangepast:** versie `0x0100`, host-ID = dat van de VM-gebruiker (uit proef A, of uit het register `SingleModeID` in de VM), modus 0. ScanSnap Home moet dan uit staan. Geeft de scanner status 0, dan is het koppelprobleem opgelost.
 3. **Proef C, schrijven (alleen met toestemming):** een eigen host-ID maken en met `0x100c` een gebruiker "AirScap" op het scherm zetten, plus `0x1002` met eigen IP en poort. Daarna een eigen profiel (`0x1001`).
 4. Daarna de scan zelf: welke datapoortopdrachten na een geslaagde reservering, en hoe de profielinstellingen in de scaninstellingen (`D4`) terechtkomen.
+
+### 8.7 Resultaat proef B (30 november 2026)
+
+`RESERVE` met versie `0x0100`, modus 0 en het host-ID van de ScanSnap Home-gebruiker in de VM, verstuurd vanaf de NAS met ScanSnap Home uit. Overige velden als voorheen: willekeurig token, wachtwoord-identity, tijdzone `0xFFFF8170`.
+
+Antwoord: `00000014 73734e52 fffffff9 01000000 00000000`, status **-7** (eerst -5). Op offset 12 staat nu `0x0100`, mogelijk de interface-versie van de scanner. De versiecontrole lijkt dus te slagen; de scanner weigert nu om een andere reden.
+
+ScanSnap Home kent alleen deze statussen bij `RESERVE`: 0 = goed, 1 en -4 = al gereserveerd, -1 = parameterfout, -2 = wachtwoord aan/uit klopt niet, -3 = wachtwoord fout. -5 en -7 krijgen geen eigen tekst.
+
+Kandidaten voor -7, het eerst te testen bovenaan:
+1. Token: ScanSnap Home gebruikt MAC-adres + `0000`, AirScap willekeurige bytes. Proef B2 test dit (`AIRSCAP_TOKEN=mac`), en verandert verder niets.
+2. Het host-ID is in de scanner gekoppeld aan het IP-adres van de VM (`host_address` uit `0x1002`); de NAS heeft een ander adres. Testen vraagt een schrijfopdracht (`0x1002` of `0x100c`) en dus toestemming.
+3. Reserveringsmodus 0 past niet (2–5 proberen, één per keer).
+4. Tijdzonewaarde op offset 116 (ScanSnap Home vult de werkelijke tijdzoneafwijking in; `0xFFFF8170` is die van Japan). Onwaarschijnlijk, de iX500 accepteert het.
+
