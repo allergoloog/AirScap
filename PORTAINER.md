@@ -62,6 +62,13 @@ Blijft hij bij stap 1 of 2 hangen, controleer dan het IP-adres, of de ScanSnap-s
 
 **ScanSnap iX1500:** AirScap is alleen getest met de iX500. De iX1500 kan met de oudere ScanSnap Manager werken, dus de kans is redelijk dat dit ook gaat, maar het is niet getest. De profielen op het aanraakscherm kunnen verdwijnen zolang AirScap verbonden is. Zodra je de scanner weer met ScanSnap Home verbindt, komen ze terug.
 
-## 6. Bijwerken
+## 6. Goed om te weten
+
+- **Mislukte upload:** lukt het uploaden naar Paperless-ngx of FTP niet (Paperless uit, verkeerd token), dan bewaart AirScap de scan in het volume `airscap-data` onder `unsent/`. De foutmelding in de web-UI noemt die map. Je hoeft dan niet opnieuw te scannen.
+- **Bestemming Map:** bestanden worden eerst onder een verborgen tijdelijke naam geschreven en pas daarna hernoemd. Paperless pakt dus nooit een half geschreven PDF op.
+- **Wachtwoord en token** worden opgeslagen in `settings.json` in het volume (alleen leesbaar voor de container) en nooit naar de browser gestuurd. Laat het veld leeg om de opgeslagen waarde te houden.
+- **Geen inlog op de web-UI.** Iedereen in je netwerk die de poort kan bereiken, kan de instellingen wijzigen en scannen. Zet hem achter je reverse proxy met inlog (bijvoorbeeld Nginx Proxy Manager met Authentik) of beperk de poort met de firewall van de NAS.
+
+## 7. Bijwerken
 
 Na een nieuwe build: open de stack in Portainer en kies **Pull and redeploy** (repository) of **Update the stack** met **Re-pull image** aangevinkt.

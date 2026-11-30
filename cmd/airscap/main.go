@@ -111,6 +111,8 @@ func main() {
 			os.Exit(1)
 		}
 		slog.Info("settings store initialized", "path", dataDir)
+		// Button scans that cannot be delivered are kept here instead of lost.
+		scanner.FallbackDir = dataDir
 	} else {
 		settingsStore = config.NewMemoryStore()
 		slog.Info("settings store initialized (memory-only, set AIRSCAP_DATA_DIR to persist)")

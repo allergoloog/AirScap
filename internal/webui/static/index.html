@@ -275,7 +275,7 @@
             </div>
             <div class="row stack">
               <label for="fpass" class="help" x-text="t('password')"></label>
-              <input id="fpass" class="fld" type="password" autocomplete="off" x-model="scanConfig.ftpPassword" @change="debounceSaveSettings()">
+              <input id="fpass" class="fld" type="password" autocomplete="new-password" x-model="scanConfig.ftpPassword" :placeholder="secretsSet.ftpPassword ? t('secretKept') : ''" @change="debounceSaveSettings()">
             </div>
           </div>
           <div x-show="scanConfig.saveType === 'paperless'">
@@ -285,7 +285,7 @@
             </div>
             <div class="row stack">
               <label for="ptok" class="help" x-text="t('apiToken')"></label>
-              <input id="ptok" class="fld" type="password" autocomplete="off" x-model="scanConfig.paperlessToken" @change="debounceSaveSettings()">
+              <input id="ptok" class="fld" type="password" autocomplete="new-password" x-model="scanConfig.paperlessToken" :placeholder="secretsSet.paperlessToken ? t('secretKept') : ''" @change="debounceSaveSettings()">
               <p class="help" x-text="t('apiTokenHelp')"></p>
             </div>
           </div>
@@ -405,6 +405,7 @@
       scanJob: { scanning: false, lastError: '', lastScan: '', pages: 0, filePath: '' },
       scanPreview: { scanning: false, error: '', pages: [], showModal: false, currentPage: 0 },
       get previewPage() { return this.scanPreview.pages[this.scanPreview.currentPage]; },
+      secretsSet: { ftpPassword: false, paperlessToken: false },
       settingsReady: false,
       settingsSaved: false,
       settingsError: false,
@@ -496,6 +497,7 @@
             ocrForButtonScan: s.ocrForButtonScan || false,
             ocrForAirscan: s.ocrForAirscan || false,
           };
+          this.secretsSet = { ftpPassword: !!s.ftpPasswordSet, paperlessToken: !!s.paperlessTokenSet };
           this.clampToCapabilities();
           this.settingsReady = true;
         } catch (e) {
@@ -538,6 +540,13 @@
           const resp = await fetch('api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
           this.settingsError = !resp.ok;
           this.settingsSaved = resp.ok;
+          if (resp.ok) {
+            // The server keeps secrets and never sends them back; show them as stored.
+            const saved = await resp.json().catch(() => null);
+            if (saved) this.secretsSet = { ftpPassword: !!saved.ftpPasswordSet, paperlessToken: !!saved.paperlessTokenSet };
+            this.scanConfig.ftpPassword = '';
+            this.scanConfig.paperlessToken = '';
+          }
           setTimeout(() => { this.settingsSaved = false; this.settingsError = false; }, resp.ok ? 2000 : 3000);
         } catch (e) {
           console.error('settings save failed', e);

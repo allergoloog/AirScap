@@ -78,12 +78,36 @@ func (s *Store) Get() Settings {
 	return s.settings
 }
 
-// Update replaces the settings and persists to disk.
+// Update replaces the settings and persists to disk. An empty FTP password
+// or Paperless token keeps the stored value, because the web UI never
+// receives the stored secrets and therefore sends them back empty.
 func (s *Store) Update(settings Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if settings.FTPPassword == "" {
+		settings.FTPPassword = s.settings.FTPPassword
+	}
+	if settings.PaperlessToken == "" {
+		settings.PaperlessToken = s.settings.PaperlessToken
+	}
 	s.settings = settings
 	return s.save()
+}
+
+// Public returns the settings without secrets, for sending to the web UI.
+func (s Settings) Public() PublicSettings {
+	p := PublicSettings{Settings: s, FTPPasswordSet: s.FTPPassword != "", PaperlessTokenSet: s.PaperlessToken != ""}
+	p.FTPPassword = ""
+	p.PaperlessToken = ""
+	return p
+}
+
+// PublicSettings is Settings with the secrets removed and flags that say
+// whether they are set.
+type PublicSettings struct {
+	Settings
+	FTPPasswordSet    bool `json:"ftpPasswordSet"`
+	PaperlessTokenSet bool `json:"paperlessTokenSet"`
 }
 
 func (s *Store) load() {
@@ -108,7 +132,8 @@ func (s *Store) save() error {
 		return err
 	}
 	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0644); err != nil {
+	// 0600: the file holds the FTP password and the Paperless API token.
+	if err := os.WriteFile(tmp, append(data, '\n'), 0600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, s.path)

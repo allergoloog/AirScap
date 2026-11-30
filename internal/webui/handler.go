@@ -158,7 +158,8 @@ func (h *handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(h.settings.Get())
+	// Secrets (FTP password, Paperless token) are never sent to the browser.
+	json.NewEncoder(w).Encode(h.settings.Get().Public())
 }
 
 func (h *handler) handlePutSettings(w http.ResponseWriter, r *http.Request) {
@@ -173,7 +174,7 @@ func (h *handler) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(s)
+	json.NewEncoder(w).Encode(h.settings.Get().Public())
 }
 
 // --- Scan Status API ---
