@@ -88,6 +88,7 @@ const MESSAGES = {
   password:         { en: 'Password',         nl: 'Wachtwoord' },
   paperlessBaseUrl: { en: 'Paperless-ngx address', nl: 'Adres van Paperless-ngx' },
   apiToken:         { en: 'API token',        nl: 'API-token' },
+  secretKept:       { en: 'Stored. Leave empty to keep it.', nl: 'Opgeslagen. Laat leeg om te behouden.' },
   apiTokenHelp:     { en: 'Create one in Paperless-ngx under your profile.', nl: 'Aan te maken in Paperless-ngx onder je profiel.' },
 
   // Device
