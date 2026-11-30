@@ -60,7 +60,8 @@ const (
 	adfKnownMask uint32 = ADFCoverOpenMask | ADFPaperMask | ADFJamMask
 
 	// GET_STATUS error codes (offset 44, lower 16 bits).
-	ErrorCodeMultiFeed uint16 = 0x0155 // Multi-feed / duplicate detected
+	ErrorCodeMultiFeed  uint16 = 0x0155 // Multi-feed / duplicate detected
+	ErrorCodeEndOfBatch uint16 = 0x2000 // Reported with an empty ADF after the last sheet
 )
 
 // SCSI opcodes (CDB byte 0).

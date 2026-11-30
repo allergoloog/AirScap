@@ -3,776 +3,615 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>airscap</title>
-  <link rel="stylesheet" href="bulma.min.css">
+  <meta name="color-scheme" content="light dark">
+  <title>AirScap</title>
   <script src="messages.js"></script>
   <script defer src="alpine.min.js"></script>
   <style>
     [x-cloak] { display: none !important; }
-    .info-grid { grid-template-columns: 8rem 1fr !important; }
-    .info-grid dt { color: var(--bulma-text-50); }
-    .info-grid dd { font-weight: 500; word-break: break-all; }
-    input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 3px; background: var(--bulma-background); outline: none; margin: 10px 0; }
-    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--bulma-primary); cursor: pointer; border: 2px solid var(--bulma-border); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
-    input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--bulma-primary); cursor: pointer; border: 2px solid var(--bulma-border); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
-    .range-labels { display: flex; justify-content: space-between; font-size: .7rem; color: var(--bulma-text-50); margin-top: -4px; }
-    a.card-header-icon { color: inherit; }
+    :root {
+      --bg: #F2F2F7; --card: #FFFFFF; --ink: #1C1C1E; --sub: #636366; --sep: #E5E5EA;
+      --fill: #E9E9EE; --blue: #0071E3; --bluet: #0062C4; --green: #248A3D; --red: #D70015;
+      --dot-ok: #34C759; --dot-warn: #FF9F0A; --dot-bad: #FF3B30; --knob: #FFFFFF;
+      --shadow: 0 1px 3px rgba(0,0,0,.16);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000; --card: #1C1C1E; --ink: #F5F5F7; --sub: #AEAEB2; --sep: #38383A;
+        --fill: #2C2C2E; --blue: #0A84FF; --bluet: #4DA3FF; --green: #30D158; --red: #FF6961;
+        --shadow: 0 1px 3px rgba(0,0,0,.6);
+      }
+    }
+    * { box-sizing: border-box; min-width: 0; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased; overflow-x: clip;
+    }
+    button, input, select { font: inherit; color: inherit; }
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible {
+      outline: 3px solid var(--bluet); outline-offset: 2px;
+    }
+    a { color: var(--bluet); }
+
+    .page { max-width: 1080px; margin: 0 auto; padding: 20px max(4vw, 16px) 48px; display: flex; flex-direction: column; gap: 24px; }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; }
+    .brand small { font-weight: 400; color: var(--sub); font-size: 13px; }
+    .cols { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+    .side { flex: 1 1 320px; display: flex; flex-direction: column; gap: 12px; }
+    .main { flex: 999 1 500px; display: flex; flex-direction: column; gap: 8px; }
+    @media (min-width: 900px) { .side { position: sticky; top: 20px; } }
+
+    .grp { background: var(--card); border-radius: 14px; overflow: hidden; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; min-height: 48px; padding: 8px 16px; border-top: 1px solid var(--sep); flex-wrap: wrap; }
+    .row:first-child { border-top: 0; }
+    .row.stack { flex-direction: column; align-items: stretch; gap: 6px; padding-block: 12px; }
+    .val { color: var(--sub); text-align: right; overflow-wrap: anywhere; }
+    .help { font-size: 13px; color: var(--sub); margin: 0; }
+    .ghead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 20px 16px 6px; }
+    .ghead:first-child { margin-top: 0; }
+    .ghead h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+    .ghead span { font-size: 13px; color: var(--sub); }
+    .gnote { margin: 0 16px 8px; font-size: 14px; color: var(--sub); }
+
+    .seg { display: inline-flex; flex-wrap: wrap; background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px; }
+    .seg.full { display: flex; width: 100%; }
+    .seg.full button { flex: 1; }
+    .seg button { border: 0; background: transparent; font-size: 14px; font-weight: 500; padding: 8px 12px; min-height: 34px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+    .seg button[aria-pressed="true"] { background: var(--card); box-shadow: var(--shadow); }
+    .seg button:disabled { opacity: .4; cursor: default; }
+
+    .sw { width: 51px; height: 31px; border-radius: 16px; border: 0; background: var(--fill); position: relative; cursor: pointer; flex: none; transition: background .2s; padding: 0; }
+    .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--knob); box-shadow: 0 2px 4px rgba(0,0,0,.25); transition: transform .2s; }
+    .sw[aria-checked="true"] { background: #34C759; }
+    .sw[aria-checked="true"]::after { transform: translateX(20px); }
+
+    .fld { width: 100%; font-size: 16px; background: var(--fill); border: 0; border-radius: 9px; padding: 11px 12px; }
+    select.fld { width: auto; padding: 8px 10px; }
+    input[type=range] { width: 100%; accent-color: var(--blue); margin: 6px 0 0; }
+    .ticks { display: flex; justify-content: space-between; font-size: 13px; color: var(--sub); }
+    code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+
+    .hero { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+    .hero svg { width: 100%; height: auto; display: block; }
+    .hero h1 { margin: 0; font-size: 28px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+    .hero p { margin: 4px 0 0; color: var(--sub); font-size: 15px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; padding: 6px 10px; border-radius: 999px; background: var(--fill); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sub); }
+    .btn { border: 0; background: var(--blue); color: #fff; font-weight: 600; min-height: 48px; border-radius: 12px; cursor: pointer; padding: 0 18px; }
+    .btn:disabled { opacity: .45; cursor: default; }
+    .btn.plain { background: var(--fill); color: var(--ink); }
+    .link { border: 0; background: none; color: var(--bluet); font-weight: 500; cursor: pointer; min-height: 44px; padding: 0 4px; }
+    .alert { border-radius: 10px; padding: 10px 12px; font-size: 14px; background: color-mix(in srgb, var(--red) 12%, var(--card)); color: var(--red); }
+    .warn { border-radius: 10px; padding: 10px 12px; font-size: 14px; background: color-mix(in srgb, var(--dot-warn) 16%, var(--card)); }
+
+    details.grp > summary { list-style: none; cursor: pointer; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; font-weight: 500; }
+    details.grp > summary::-webkit-details-marker { display: none; }
+    details.grp > summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--sub); border-bottom: 2px solid var(--sub); transform: rotate(45deg); transition: transform .2s; margin-right: 4px; }
+    details.grp[open] > summary::after { transform: rotate(-135deg); }
+    details.grp[open] > summary { border-bottom: 1px solid var(--sep); }
+    .sub { padding: 12px 16px 4px; font-size: 13px; color: var(--sub); font-weight: 600; }
+
+    .foot { margin: 16px; font-size: 13px; color: var(--sub); }
+
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+    .sheet { background: var(--card); border-radius: 16px; width: min(680px, 100%); max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; }
+    .sheet header, .sheet footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; flex-wrap: wrap; }
+    .sheet header { border-bottom: 1px solid var(--sep); font-weight: 600; }
+    .sheet footer { border-top: 1px solid var(--sep); }
+    .sheet .img { padding: 12px; overflow: auto; text-align: center; }
+    .sheet img { max-width: 100%; max-height: 62vh; object-fit: contain; border-radius: 6px; }
+
+    @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .3 } }
+    .pulse { animation: pulse 1.1s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
   </style>
 </head>
 <body x-data="app()" x-init="init()">
-  <!-- Header -->
-  <nav class="navbar is-dark px-5" role="navigation">
-    <div class="navbar-brand is-flex-grow-1 is-justify-content-space-between">
-      <span class="navbar-item has-text-white is-size-5 has-text-weight-semibold">airscap</span>
-      <div class="navbar-item">
-        <button class="tag mr-2" @click="lang = lang === 'en' ? 'ja' : 'en'"
-          x-text="lang.toUpperCase()" style="cursor:pointer"></button>
-        <div x-cloak x-show="status?.online" class="tags has-addons mb-0">
-          <span class="tag is-success is-rounded">Online</span>
-          <span class="tag is-rounded" x-text="status?.version ?? 'Unknown'"></span>
-        </div>
-        <span x-cloak x-show="!status?.online" class="tag is-danger is-rounded" :class="status || 'is-skeleton'">Offline</span>
-      </div>
+<div class="page">
+
+  <div class="top">
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="2" y="8" width="22" height="12" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 8l2-4h8l2 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="19" cy="14" r="2" fill="#0A84FF"/></svg>
+      <span>AirScap</span>
+      <small x-cloak x-show="status?.version" x-text="status?.version"></small>
     </div>
-  </nav>
+    <div class="seg" role="group" :aria-label="t('language')">
+      <template x-for="l in ['nl','en']" :key="l">
+        <button type="button" :aria-pressed="String(lang === l)" @click="lang = l" x-text="l.toUpperCase()"></button>
+      </template>
+    </div>
+  </div>
 
-  <div class="container is-max-tablet py-4">
-      <!-- Loading -->
-      <div class="columns is-centered py-6" x-show="!status">
-        <span class="loader is-size-1"></span>
-      </div>
-
-      <!-- Connection Status -->
-      <div class="card mb-4" id="status" x-cloak x-show="status">
-        <header class="card-header">
-          <a class="card-header-icon" href="#status">
-            <span class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
-          </a>
-          <p class="card-header-title" x-text="t('status')"></p>
-        </header>
-        <div class="card-content">
-
-          <div x-show="status && !status.online" x-transition class="notification is-warning is-light mb-4 py-3 px-4">
-            <div class="icon-text">
-              <span class="icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
-              <span class="is-size-7" x-text="t('disconnectWarn')"></span>
-            </div>
-          </div>
-
-          <div class="level media py-2 my-0 is-flex-direction-row is-align-items-center">
-            <span class="is-size-7 has-text-grey" x-text="t('connection')"></span>
-            <span class="tag is-rounded"
-              :class="status?.online ? 'is-success' : 'is-danger'"
-              x-text="status?.online ? 'Online' : 'Offline'">
-            </span>
-          </div>
-          <div class="level media py-2 my-0 is-flex-direction-row is-align-items-center" x-show="status?.adf != null">
-            <span class="is-size-7 has-text-grey">ADF</span>
-            <div class="tags mb-0">
-              <span class="tag is-rounded"
-                :class="status?.adf?.loaded ? 'is-primary' : 'is-light'"
-                x-text="status?.adf?.loaded ? t('paperLoaded') : t('noPaper')">
-              </span>
-              <span x-show="status?.adf?.error" class="tag is-danger is-rounded" x-text="t('adfErr_' + (status?.adf?.error || ''))"></span>
-            </div>
-          </div>
-          <div class="level media py-2 my-0 is-flex-direction-row is-align-items-center" x-show="status?.online">
-            <span class="is-size-7 has-text-grey" x-text="t('wifiSignal')"></span>
-            <span class="tag is-rounded is-small"
-              :class="{'is-info': status?.device?.wifiState === 'strong', 'is-warning': status?.device?.wifiState === 'normal', 'is-danger': status?.device?.wifiState === 'weak', 'is-light': status?.device?.wifiState === 'disconnected' || status?.device?.wifiState === 'unknown'}"
-              x-text="t('wifi_' + (status?.device?.wifiState || 'unknown'))"></span>
-          </div>
-          <div class="level media py-2 my-0 is-flex-direction-row is-align-items-center">
-            <span class="is-size-7 has-text-grey" x-text="t('lastUpdated')"></span>
-            <span class="is-size-7 has-text-grey-light" x-text="relativeTime(status?.updatedAt, tick)"></span>
-          </div>
+  <div class="cols">
+    <!-- Scanner -->
+    <div class="side">
+      <div class="grp hero">
+        <svg viewBox="0 0 320 160" role="img" :aria-label="deviceName">
+          <defs>
+            <linearGradient id="g-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5A5A60"/><stop offset="1" stop-color="#2A2A2E"/></linearGradient>
+            <linearGradient id="g-chute" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C7C7CC"/><stop offset="1" stop-color="#8E8E93"/></linearGradient>
+            <radialGradient id="g-glow"><stop offset="0" :stop-color="lightColor" stop-opacity=".55"/><stop offset="1" :stop-color="lightColor" stop-opacity="0"/></radialGradient>
+          </defs>
+          <ellipse cx="160" cy="148" rx="132" ry="8" fill="#000" opacity=".12"/>
+          <path d="M78 64 L104 10 H216 L242 64 Z" fill="url(#g-chute)"/>
+          <g x-show="status?.adf?.loaded" x-transition.opacity>
+            <rect x="112" y="16" width="96" height="40" rx="2" fill="#FFFFFF" opacity=".95"/>
+            <path d="M124 26h72M124 34h60M124 42h66" stroke="#C7C7CC" stroke-width="3" stroke-linecap="round"/>
+          </g>
+          <rect x="40" y="60" width="240" height="82" rx="22" fill="url(#g-body)"/>
+          <rect x="40" y="60" width="240" height="10" rx="5" fill="#FFFFFF" opacity=".12"/>
+          <rect x="70" y="120" width="180" height="5" rx="2.5" fill="#141416"/>
+          <circle cx="246" cy="94" r="22" fill="url(#g-glow)" :class="scanJob.scanning || scanPreview.scanning ? 'pulse' : ''"/>
+          <circle cx="246" cy="94" r="9" :fill="lightColor"/>
+          <circle cx="246" cy="94" r="9" fill="none" stroke="#FFFFFF" stroke-opacity=".5" stroke-width="1.5"/>
+        </svg>
+        <div>
+          <h1 x-text="deviceName"></h1>
+          <p x-text="statusLine"></p>
         </div>
-      </div>
-
-      <!-- Device Info -->
-      <div class="card mb-4" id="device" x-cloak x-show="status?.device">
-        <header class="card-header">
-          <a class="card-header-icon" href="#device">
-            <span class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></span>
-          </a>
-          <p class="card-header-title" x-text="t('deviceInfo')"></p>
-        </header>
-        <div class="card-content fixed-grid">
-          <dl class="info-grid grid is-column-gap-1 is-row-gap-0.5 is-size-7">
-            <dt x-text="t('name')"></dt>
-            <dd x-text="status?.device?.name || '-'"></dd>
-            <dt x-text="t('serial')"></dt>
-            <dd x-text="status?.device?.serial || '-'"></dd>
-            <dt x-text="t('ipAddress')"></dt>
-            <dd x-text="status?.device?.host || '-'"></dd>
-            <dt x-text="t('fwRevision')"></dt>
-            <dd x-text="status?.device?.firmwareRevision || '-'"></dd>
-          </dl>
+        <div class="chips" x-cloak x-show="status">
+          <span class="chip"><span class="dot" :style="'background:' + (status?.online ? 'var(--dot-ok)' : 'var(--dot-bad)')"></span><span x-text="status?.online ? t('connected') : t('offline')"></span></span>
+          <span class="chip" x-show="status?.online" x-text="t('wifi') + ': ' + t('wifi_' + (status?.device?.wifiState || 'unknown'))"></span>
+          <span class="chip" x-show="status?.adf" x-text="status?.adf?.loaded ? t('paperLoaded') : t('noPaper')"></span>
+          <span class="chip" x-show="status?.adf?.error" style="color: var(--red)" x-text="t('adfErr_' + (status?.adf?.error || ''))"></span>
         </div>
+        <button type="button" class="btn" :disabled="!status?.online || scanPreview.scanning" @click="startScanPreview()" x-text="scanPreview.scanning ? t('scanning') : t('scanNow')"></button>
+        <div class="alert" x-cloak x-show="scanPreview.error" x-text="scanPreview.error"></div>
       </div>
 
-      <!-- Capabilities -->
-      <div class="card mb-4" id="capabilities" x-cloak x-show="status?.capabilities">
-        <header class="card-header">
-          <a class="card-header-icon" href="#capabilities">
-            <span class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span>
-          </a>
-          <p class="card-header-title" x-text="t('capabilities')"></p>
-        </header>
-        <div class="card-content">
-          <div class="level media py-2 my-0 is-flex-direction-row is-align-items-center">
-            <span class="is-size-7 has-text-grey" x-text="t('resolution')"></span>
-            <div class="tags mb-0">
-              <template x-for="r in (status?.capabilities?.resolutions || [])">
-                <span class="tag is-light is-rounded" x-text="resLabel(r)"></span>
+      <div class="grp" x-cloak x-show="scanJob.scanning || scanJob.lastScan || scanJob.lastError">
+        <div class="row">
+          <span x-text="t('lastScan')"></span>
+          <span class="val" x-show="scanJob.scanning" x-text="t('scanning')"></span>
+          <span class="val" x-show="!scanJob.scanning && !scanJob.lastError" x-text="scanJob.pages + ' ' + t('pagesSaved') + ', ' + relativeTime(scanJob.lastScan, tick)"></span>
+          <span class="val" x-show="!scanJob.scanning && scanJob.lastError" style="color: var(--red)" x-text="t('scanFailed')"></span>
+        </div>
+        <div class="row" x-show="!scanJob.scanning && scanJob.lastError"><span class="help" x-text="scanJob.lastError"></span></div>
+      </div>
+      <p class="help" style="padding: 0 16px" x-cloak x-show="status" x-text="t('lastUpdated') + ' ' + relativeTime(status?.updatedAt, tick)"></p>
+    </div>
+
+    <!-- Settings -->
+    <div class="main">
+      <div x-show="!settingsReady" class="grp" style="padding: 24px; color: var(--sub)" x-text="t('loading')"></div>
+
+      <template x-if="settingsReady">
+      <div>
+        <div class="ghead">
+          <h2 x-text="t('scanSettings')"></h2>
+          <span x-show="settingsSaved" x-transition.opacity x-text="t('saved')"></span>
+          <span x-show="settingsError" x-transition.opacity style="color: var(--red)" x-text="t('saveFailed')"></span>
+        </div>
+        <p class="gnote" x-text="t('scanSettingsHelp')"></p>
+        <div class="grp">
+          <div class="row">
+            <span x-text="t('colorMode')"></span>
+            <div class="seg">
+              <template x-for="m in (status?.capabilities?.colorModes || [])" :key="m">
+                <button type="button" :aria-pressed="String(scanConfig.colorMode === m)" @click="scanConfig.colorMode = m; onColorModeChange()" x-text="modeLabel(m)"></button>
               </template>
             </div>
           </div>
-          <div class="level media py-2 my-0 is-flex-direction-row is-align-items-center">
-            <span class="is-size-7 has-text-grey" x-text="t('color')"></span>
-            <div class="tags mb-0">
-              <template x-for="m in (status?.capabilities?.colorModes || [])">
-                <span class="tag is-light is-rounded" x-text="modeLabel(m)"></span>
+          <div class="row stack" x-show="scanConfig.colorMode === 'bw'">
+            <div style="display:flex; justify-content:space-between"><label for="bwd" x-text="t('bwDensity')"></label><span class="val" x-text="signed(scanConfig.bwDensity)"></span></div>
+            <input id="bwd" type="range" min="-5" max="5" step="1" x-model.number="scanConfig.bwDensity" @change="debounceSaveSettings()">
+            <div class="ticks"><span x-text="t('lighter')"></span><span x-text="t('darker')"></span></div>
+          </div>
+          <div class="row stack" x-show="scanConfig.colorMode !== 'bw'">
+            <div style="display:flex; justify-content:space-between"><label for="cmp" x-text="t('compression')"></label><span class="val" x-text="compLabel"></span></div>
+            <input id="cmp" type="range" min="1" max="5" step="1" x-model.number="scanConfig.compression" @change="debounceSaveSettings()">
+            <div class="ticks"><span x-text="t('compBest')"></span><span x-text="t('compSmall')"></span></div>
+          </div>
+          <div class="row">
+            <span x-text="t('resolution')"></span>
+            <div class="seg">
+              <template x-for="r in (status?.capabilities?.resolutions || [])" :key="r">
+                <button type="button" :aria-pressed="String(scanConfig.resolution === String(r))" @click="scanConfig.resolution = String(r); debounceSaveSettings()" x-text="r === 0 ? t('modeAuto') : r"></button>
               </template>
             </div>
           </div>
-          <div class="level media py-2 my-0 is-flex-direction-row is-align-items-center">
-            <span class="is-size-7 has-text-grey" x-text="t('duplex')"></span>
-            <span class="tag is-rounded"
-              :class="status?.capabilities?.duplex ? 'is-success' : 'is-light'"
-              x-text="status?.capabilities?.duplex ? t('supported') : t('notSupported')">
-            </span>
-          </div>
-          <div class="level media py-2 my-0 is-flex-direction-row is-align-items-center">
-            <span class="is-size-7 has-text-grey" x-text="t('outputFormat')"></span>
-            <div class="tags mb-0">
-              <template x-for="f in (status?.capabilities?.formats || [])">
-                <span class="tag is-light is-rounded" x-text="formatLabel(f)"></span>
+          <div class="row">
+            <span x-text="t('outputFormat')"></span>
+            <div class="seg">
+              <template x-for="f in availableFormats" :key="f">
+                <button type="button" :aria-pressed="String(scanConfig.format === f)" @click="scanConfig.format = f; debounceSaveSettings()" x-text="formatLabel(f)"></button>
               </template>
             </div>
           </div>
+          <div class="row">
+            <label for="paper" x-text="t('paperSize')"></label>
+            <select id="paper" class="fld" x-model="scanConfig.paperSize" @change="debounceSaveSettings()">
+              <template x-for="ps in ['auto', 'a4', 'a5', 'business_card', 'postcard']" :key="ps">
+                <option :value="ps" x-text="t('paper_' + ps)" :selected="scanConfig.paperSize === ps"></option>
+              </template>
+            </select>
+          </div>
+          <div class="row" x-show="status?.capabilities?.duplex">
+            <span id="l-duplex" x-text="t('doubleSided')"></span>
+            <button type="button" class="sw" role="switch" aria-labelledby="l-duplex" :aria-checked="String(scanConfig.duplex)" @click="toggle('duplex')"></button>
+          </div>
+          <div class="row">
+            <span id="l-blank" x-text="t('blankPageRemoval')"></span>
+            <button type="button" class="sw" role="switch" aria-labelledby="l-blank" :aria-checked="String(scanConfig.blankPageRemoval)" @click="toggle('blankPageRemoval')"></button>
+          </div>
+          <div class="row">
+            <span id="l-bleed" x-text="t('bleedThrough')"></span>
+            <button type="button" class="sw" role="switch" aria-labelledby="l-bleed" :aria-checked="String(scanConfig.bleedThrough)" @click="toggle('bleedThrough')"></button>
+          </div>
         </div>
-      </div>
 
-      <!-- Default Settings -->
-      <div class="card mb-4" id="settings" x-cloak x-show="settingsReady">
-        <header class="card-header">
-          <a class="card-header-icon" href="#settings">
-            <span class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></span>
-          </a>
-          <p class="card-header-title" x-text="t('scanSettings')"></p>
-          <span class="card-header-icon">
-            <span x-cloak x-show="settingsSaved" x-transition.opacity class="tag is-success is-light is-rounded is-size-7" x-text="t('saved')"></span>
-            <span x-cloak x-show="settingsError" x-transition.opacity class="tag is-danger is-light is-rounded is-size-7" x-text="t('saveFailed')"></span>
-          </span>
-        </header>
-        <div class="card-content">
-
-          <div class="field">
-            <label class="label is-small" x-text="t('colorMode')"></label>
-            <div class="control">
-              <div class="select is-fullwidth">
-                <select x-model="scanConfig.colorMode" @change="onColorModeChange()">
-                  <template x-for="m in (status?.capabilities?.colorModes || [])">
-                    <option :value="m" x-text="modeLabel(m)"></option>
-                  </template>
-                </select>
-              </div>
+        <div class="ghead"><h2 x-text="t('saveDestination')"></h2></div>
+        <div class="grp">
+          <div class="row">
+            <div class="seg full">
+              <template x-for="d in ['none','local','ftp','paperless']" :key="d">
+                <button type="button" :aria-pressed="String(scanConfig.saveType === d)" @click="scanConfig.saveType = d; debounceSaveSettings()" x-text="t('dest_' + d)"></button>
+              </template>
             </div>
           </div>
-
-          <div class="field" x-show="scanConfig.colorMode === 'bw'">
-            <label class="label is-small"><span x-text="t('bwDensity')"></span> <span class="has-text-weight-normal has-text-grey" x-text="(scanConfig.bwDensity > 0 ? '+' : '') + scanConfig.bwDensity"></span></label>
-            <input type="range" min="-5" max="5" step="1" x-model.number="scanConfig.bwDensity" @change="debounceSaveSettings()">
-            <div class="range-labels"><span>-5</span><span>0</span><span>+5</span></div>
+          <div x-show="scanConfig.saveType === 'none'">
+            <div class="row"><span class="help" x-text="t('destNoneHelp')"></span></div>
           </div>
-
-          <div class="field" x-show="scanConfig.colorMode !== 'bw'">
-            <label class="label is-small"><span x-text="t('compression')"></span> <span class="has-text-weight-normal has-text-grey" x-text="scanConfig.compression"></span></label>
-            <input type="range" min="1" max="5" step="1" x-model.number="scanConfig.compression" @change="debounceSaveSettings()">
-            <div class="range-labels"><span x-text="'1 ' + t('compBest')"></span><span x-text="'3 ' + t('compStandard')"></span><span x-text="'5 ' + t('compSmall')"></span></div>
-          </div>
-
-          <div class="field">
-            <label class="label is-small" x-text="t('resolution')"></label>
-            <div class="control">
-              <div class="select is-fullwidth">
-                <select x-model="scanConfig.resolution" @change="debounceSaveSettings()">
-                  <template x-for="r in (status?.capabilities?.resolutions || [])">
-                    <option :value="String(r)" x-text="resLabel(r)"></option>
-                  </template>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div class="field">
-            <label class="label is-small" x-text="t('paperSize')"></label>
-            <div class="control">
-              <div class="select is-ful lwidth">
-                <select x-model="scanConfig.paperSize" @change="debounceSaveSettings()">
-                  <template x-for="ps in ['auto', 'a4', 'a5', 'business_card', 'postcard']" :key="ps">
-                    <option :value="ps" x-text="t('paper_' + ps)"></option>
-                  </template>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div class="field">
-            <label class="label is-small" x-text="t('outputFormat')"></label>
-            <div class="control">
-              <div class="select is-fullwidth">
-                <select x-model="scanConfig.format" @change="debounceSaveSettings()">
-                  <template x-for="f in availableFormats">
-                    <option :value="f" x-text="formatLabel(f)"></option>
-                  </template>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div class="field" x-show="status?.capabilities?.duplex">
-            <div class="buttons has-addons">
-              <button type="button" class="button" :class="!scanConfig.duplex ? 'is-primary is-selected' : ''" @click="scanConfig.duplex = false; debounceSaveSettings()" x-text="t('singleSided')"></button>
-              <button type="button" class="button" :class="scanConfig.duplex ? 'is-primary is-selected' : ''" @click="scanConfig.duplex = true; debounceSaveSettings()" x-text="t('doubleSided')"></button>
-            </div>
-          </div>
-
-          <div class="field">
-            <label class="label is-small" x-text="t('blankPageRemoval')"></label>
-            <div class="buttons has-addons">
-              <button type="button" class="button" :class="scanConfig.blankPageRemoval ? 'is-primary is-selected' : ''" @click="scanConfig.blankPageRemoval = true; debounceSaveSettings()">ON</button>
-              <button type="button" class="button" :class="!scanConfig.blankPageRemoval ? 'is-primary is-selected' : ''" @click="scanConfig.blankPageRemoval = false; debounceSaveSettings()">OFF</button>
-            </div>
-          </div>
-
-          <div class="field">
-            <label class="label is-small" x-text="t('bleedThrough')"></label>
-            <div class="buttons has-addons">
-              <button type="button" class="button" :class="scanConfig.bleedThrough ? 'is-primary is-selected' : ''" @click="scanConfig.bleedThrough = true; debounceSaveSettings()">ON</button>
-              <button type="button" class="button" :class="!scanConfig.bleedThrough ? 'is-primary is-selected' : ''" @click="scanConfig.bleedThrough = false; debounceSaveSettings()">OFF</button>
-            </div>
-          </div>
-
-          <hr class="my-3">
-
-          <div class="field">
-            <button class="button is-info is-rounded is-block mx-auto"
-              :class="{'is-loading': scanPreview.scanning}"
-              :disabled="!status?.online || scanPreview.scanning"
-              @click="startScanPreview()"
-              x-text="t('scanNow')"></button>
-            <div class="notification is-danger is-light py-2 px-3 mt-2" x-cloak
-              x-show="scanPreview.error" x-text="scanPreview.error"></div>
-          </div>
-
-        </div>
-      </div>
-
-      <!-- Save Destination -->
-      <div class="card mb-4" id="save" x-cloak x-show="settingsReady">
-        <header class="card-header">
-          <a class="card-header-icon" href="#save">
-            <span class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg></span>
-          </a>
-          <p class="card-header-title" x-text="t('saveDestination')"></p>
-          <span class="card-header-icon">
-            <span x-cloak x-show="settingsSaved" x-transition.opacity class="tag is-success is-light is-rounded is-size-7" x-text="t('saved')"></span>
-            <span x-cloak x-show="settingsError" x-transition.opacity class="tag is-danger is-light is-rounded is-size-7" x-text="t('saveFailed')"></span>
-          </span>
-        </header>
-        <div class="card-content">
-
-          <div class="tabs is-toggle is-centered mb-4">
-            <ul>
-              <li :class="scanConfig.saveType === 'none' ? 'is-active' : ''">
-                <a @click="scanConfig.saveType = 'none'; debounceSaveSettings()">
-                  <span x-text="t('disabled')"></span>
-                </a>
-              </li>
-              <li :class="scanConfig.saveType === 'local' ? 'is-active' : ''">
-                <a @click="scanConfig.saveType = 'local'; debounceSaveSettings()">
-                  <span class="icon is-small"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg></span>
-                  <span x-text="t('localFolder')"></span>
-                </a>
-              </li>
-              <li :class="scanConfig.saveType === 'ftp' ? 'is-active' : ''">
-                <a @click="scanConfig.saveType = 'ftp'; debounceSaveSettings()">
-                  <span class="icon is-small"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg></span>
-                  <span>FTP</span>
-                </a>
-              </li>
-              <li :class="scanConfig.saveType === 'paperless' ? 'is-active' : ''">
-                <a @click="scanConfig.saveType = 'paperless'; debounceSaveSettings()">
-                  <span class="icon is-small"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg></span>
-                  <span>Paperless-ngx</span>
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          <div x-show="scanConfig.saveType === 'local'" x-transition>
-            <div class="field">
-              <label class="label is-small" x-text="t('saveDir')"></label>
-              <div class="control">
-                <input class="input" type="text" x-model="scanConfig.savePath"
-                  placeholder="/path/to/scans" @change="debounceSaveSettings()">
-              </div>
+          <div x-show="scanConfig.saveType === 'local'">
+            <div class="row stack">
+              <label for="spath" class="help" x-text="t('saveDir')"></label>
+              <input id="spath" class="fld" type="text" x-model="scanConfig.savePath" placeholder="/scans" @change="debounceSaveSettings()">
               <p class="help" x-text="t('saveDirHelp')"></p>
             </div>
           </div>
-
-          <div x-show="scanConfig.saveType === 'ftp'" x-transition>
-            <div class="field">
-              <label class="label is-small" x-text="t('ftpAddress')"></label>
-              <div class="control">
-                <input class="input" type="text" x-model="scanConfig.ftpHost"
-                  placeholder="ftp.example.com:21" @change="debounceSaveSettings()">
-              </div>
+          <div x-show="scanConfig.saveType === 'ftp'">
+            <div class="row stack">
+              <label for="fhost" class="help" x-text="t('ftpAddress')"></label>
+              <input id="fhost" class="fld" type="text" x-model="scanConfig.ftpHost" placeholder="ftp.example.com:21" @change="debounceSaveSettings()">
               <p class="help" x-text="t('ftpHostHelp')"></p>
             </div>
-            <div class="field">
-              <label class="label is-small" x-text="t('username')"></label>
-              <div class="control">
-                <input class="input" type="text" x-model="scanConfig.ftpUser"
-                  placeholder="anonymous" @change="debounceSaveSettings()">
-              </div>
+            <div class="row stack">
+              <label for="fuser" class="help" x-text="t('username')"></label>
+              <input id="fuser" class="fld" type="text" autocomplete="off" x-model="scanConfig.ftpUser" placeholder="anonymous" @change="debounceSaveSettings()">
             </div>
-            <div class="field">
-              <label class="label is-small" x-text="t('password')"></label>
-              <div class="control">
-                <input class="input" type="password" x-model="scanConfig.ftpPassword"
-                  @change="debounceSaveSettings()">
-              </div>
+            <div class="row stack">
+              <label for="fpass" class="help" x-text="t('password')"></label>
+              <input id="fpass" class="fld" type="password" autocomplete="off" x-model="scanConfig.ftpPassword" @change="debounceSaveSettings()">
             </div>
           </div>
-
-          <div x-show="scanConfig.saveType === 'paperless'" x-transition>
-            <div class="field">
-              <label class="label is-small" x-text="t('paperlessBaseUrl')"></label>
-              <div class="control">
-                <input class="input" type="text" x-model="scanConfig.paperlessUrl"
-                  placeholder="http://paperless.local:8000" @change="debounceSaveSettings()">
-              </div>
+          <div x-show="scanConfig.saveType === 'paperless'">
+            <div class="row stack">
+              <label for="purl" class="help" x-text="t('paperlessBaseUrl')"></label>
+              <input id="purl" class="fld" type="url" x-model="scanConfig.paperlessUrl" placeholder="http://paperless.local:8000" @change="debounceSaveSettings()">
             </div>
-            <div class="field">
-              <label class="label is-small" x-text="t('apiToken')"></label>
-              <div class="control">
-                <input class="input" type="password" x-model="scanConfig.paperlessToken"
-                  @change="debounceSaveSettings()">
-              </div>
+            <div class="row stack">
+              <label for="ptok" class="help" x-text="t('apiToken')"></label>
+              <input id="ptok" class="fld" type="password" autocomplete="off" x-model="scanConfig.paperlessToken" @change="debounceSaveSettings()">
               <p class="help" x-text="t('apiTokenHelp')"></p>
             </div>
           </div>
-
         </div>
-      </div>
 
-      <!-- Scan Job Status -->
-      <div class="card mb-4" id="scan" x-cloak x-show="scanJob.scanning || scanJob.lastScan">
-        <header class="card-header">
-          <a class="card-header-icon" href="#scan">
-            <span class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg></span>
-          </a>
-          <p class="card-header-title" x-text="t('scan')"></p>
-        </header>
-        <div class="card-content">
-          <template x-if="scanJob.scanning">
-            <div class="icon-text">
-              <span class="icon loader is-size-4"></span>
-              <span class="is-size-7" x-text="t('scanning')"></span>
-            </div>
-          </template>
-          <template x-if="!scanJob.scanning && scanJob.lastScan && !scanJob.lastError">
-            <div>
-              <span class="tag is-success is-light is-rounded" x-text="scanJob.pages + t('pagesSaved')"></span>
-              <span class="is-size-7 has-text-grey-light ml-2" x-text="relativeTime(scanJob.lastScan, tick)"></span>
-            </div>
-          </template>
-          <template x-if="!scanJob.scanning && scanJob.lastError">
-            <div>
-              <span class="tag is-danger is-light is-rounded" x-text="t('scanFailed')"></span>
-              <span class="is-size-7 has-text-grey ml-2" x-text="scanJob.lastError"></span>
-            </div>
-          </template>
+        <div class="ghead"><h2 x-text="t('device')"></h2></div>
+        <div class="grp">
+          <div class="row"><span x-text="t('name')"></span><span class="val" x-text="status?.device?.name || '–'"></span></div>
+          <div class="row"><span x-text="t('serial')"></span><span class="val" x-text="status?.device?.serial || '–'"></span></div>
+          <div class="row"><span x-text="t('ipAddress')"></span><span class="val" x-text="status?.device?.host || '–'"></span></div>
+          <div class="row"><span x-text="t('fwRevision')"></span><span class="val" x-text="status?.device?.firmwareRevision || '–'"></span></div>
+          <div class="row" x-show="status?.esclUrl">
+            <span x-text="t('esclEndpoint')"></span>
+            <span style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end">
+              <code class="val" x-text="status?.esclUrl"></code>
+              <button type="button" class="link" @click="copyEscl()" x-text="copied ? t('copied') : t('copy')"></button>
+            </span>
+          </div>
         </div>
-      </div>
+        <p class="gnote" style="margin-top:8px" x-show="status?.esclUrl" x-text="t('esclHelp')"></p>
 
-      <!-- AirScan Settings -->
-      <div class="card mb-4" id="airscan" x-cloak x-show="settingsReady">
-        <header class="card-header">
-          <a class="card-header-icon" href="#airscan">
-            <span class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M1.42 9a16 16 0 0 1 21.16 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg></span>
-          </a>
-          <p class="card-header-title" x-text="t('airscanSettings')"></p>
-          <span class="card-header-icon">
-            <span x-cloak x-show="settingsSaved" x-transition.opacity class="tag is-success is-light is-rounded is-size-7" x-text="t('saved')"></span>
-            <span x-cloak x-show="settingsError" x-transition.opacity class="tag is-danger is-light is-rounded is-size-7" x-text="t('saveFailed')"></span>
-          </span>
-        </header>
-        <div class="card-content">
-          <div class="field">
-            <label class="label is-small" x-text="t('airscanForcePaperAuto')"></label>
-            <div class="buttons has-addons">
-              <button type="button" class="button" :class="scanConfig.airscanForcePaperAuto ? 'is-primary is-selected' : ''" @click="scanConfig.airscanForcePaperAuto = true; debounceSaveSettings()">ON</button>
-              <button type="button" class="button" :class="!scanConfig.airscanForcePaperAuto ? 'is-primary is-selected' : ''" @click="scanConfig.airscanForcePaperAuto = false; debounceSaveSettings()">OFF</button>
+        <div class="ghead"><h2 x-text="t('advanced')"></h2></div>
+        <details class="grp">
+          <summary x-text="t('airscanSettings')"></summary>
+          <p class="help" style="padding: 12px 16px 0" x-text="t('airscanIntro')"></p>
+          <div class="row stack">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px">
+              <span id="l-aauto" x-text="t('airscanForcePaperAuto')"></span>
+              <button type="button" class="sw" role="switch" aria-labelledby="l-aauto" :aria-checked="String(scanConfig.airscanForcePaperAuto)" @click="toggle('airscanForcePaperAuto')"></button>
             </div>
             <p class="help" x-text="t('airscanForcePaperAutoHelp')"></p>
           </div>
-
-          <div class="field">
-            <label class="label is-small" x-text="t('airscanBleedThrough')"></label>
-            <div class="buttons has-addons">
-              <button type="button" class="button" :class="scanConfig.airscanBleedThrough ? 'is-primary is-selected' : ''" @click="scanConfig.airscanBleedThrough = true; debounceSaveSettings()">ON</button>
-              <button type="button" class="button" :class="!scanConfig.airscanBleedThrough ? 'is-primary is-selected' : ''" @click="scanConfig.airscanBleedThrough = false; debounceSaveSettings()">OFF</button>
+          <div class="row stack">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px">
+              <span id="l-ableed" x-text="t('airscanBleedThrough')"></span>
+              <button type="button" class="sw" role="switch" aria-labelledby="l-ableed" :aria-checked="String(scanConfig.airscanBleedThrough)" @click="toggle('airscanBleedThrough')"></button>
             </div>
             <p class="help" x-text="t('airscanBleedThroughHelp')"></p>
           </div>
-
-          <div class="field">
-            <label class="label is-small"><span x-text="t('airscanBwDensity')"></span> <span class="has-text-weight-normal has-text-grey" x-text="(scanConfig.airscanBwDensity > 0 ? '+' : '') + scanConfig.airscanBwDensity"></span></label>
-            <input type="range" min="-5" max="5" step="1" x-model.number="scanConfig.airscanBwDensity" @change="debounceSaveSettings()">
-            <div class="range-labels"><span>-5</span><span>0</span><span>+5</span></div>
+          <div class="row stack">
+            <div style="display:flex; justify-content:space-between"><label for="abwd" x-text="t('airscanBwDensity')"></label><span class="val" x-text="signed(scanConfig.airscanBwDensity)"></span></div>
+            <input id="abwd" type="range" min="-5" max="5" step="1" x-model.number="scanConfig.airscanBwDensity" @change="debounceSaveSettings()">
             <p class="help" x-text="t('airscanBwDensityHelp')"></p>
           </div>
-        </div>
-      </div>
+        </details>
 
-      <!-- OCR Settings -->
-      <div class="card mb-4" id="ocr" x-cloak x-show="settingsReady && status?.ocrAvailable">
-        <header class="card-header">
-          <a class="card-header-icon" href="#ocr">
-            <span class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg></span>
-          </a>
-          <p class="card-header-title" x-text="t('ocrSettings')"></p>
-          <span class="card-header-icon">
-            <span x-cloak x-show="settingsSaved" x-transition.opacity class="tag is-success is-light is-rounded is-size-7" x-text="t('saved')"></span>
-            <span x-cloak x-show="settingsError" x-transition.opacity class="tag is-danger is-light is-rounded is-size-7" x-text="t('saveFailed')"></span>
-          </span>
-        </header>
-        <div class="card-content">
-          <div class="field">
-            <label class="label is-small" x-text="t('ocrForButtonScan')"></label>
-            <div class="buttons has-addons">
-              <button type="button" class="button" :class="scanConfig.ocrForButtonScan ? 'is-primary is-selected' : ''" @click="scanConfig.ocrForButtonScan = true; debounceSaveSettings()">ON</button>
-              <button type="button" class="button" :class="!scanConfig.ocrForButtonScan ? 'is-primary is-selected' : ''" @click="scanConfig.ocrForButtonScan = false; debounceSaveSettings()">OFF</button>
+        <details class="grp" style="margin-top: 12px" x-show="status?.ocrAvailable">
+          <summary x-text="t('ocrSettings')"></summary>
+          <div class="row stack">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px">
+              <span id="l-obtn" x-text="t('ocrForButtonScan')"></span>
+              <button type="button" class="sw" role="switch" aria-labelledby="l-obtn" :aria-checked="String(scanConfig.ocrForButtonScan)" @click="toggle('ocrForButtonScan')"></button>
             </div>
             <p class="help" x-text="t('ocrForButtonScanHelp')"></p>
           </div>
-
-          <div class="field">
-            <label class="label is-small" x-text="t('ocrForAirscan')"></label>
-            <div class="buttons has-addons">
-              <button type="button" class="button" :class="scanConfig.ocrForAirscan ? 'is-primary is-selected' : ''" @click="scanConfig.ocrForAirscan = true; debounceSaveSettings()">ON</button>
-              <button type="button" class="button" :class="!scanConfig.ocrForAirscan ? 'is-primary is-selected' : ''" @click="scanConfig.ocrForAirscan = false; debounceSaveSettings()">OFF</button>
+          <div class="row stack">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px">
+              <span id="l-oair" x-text="t('ocrForAirscan')"></span>
+              <button type="button" class="sw" role="switch" aria-labelledby="l-oair" :aria-checked="String(scanConfig.ocrForAirscan)" @click="toggle('ocrForAirscan')"></button>
             </div>
             <p class="help" x-text="t('ocrForAirscanHelp')"></p>
           </div>
-        </div>
-      </div>
+        </details>
 
-      <!-- eSCL Endpoint -->
-      <div class="card mb-4" id="escl" x-cloak x-show="status?.esclUrl">
-        <header class="card-header">
-          <a class="card-header-icon" href="#escl">
-            <span class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
-          </a>
-          <p class="card-header-title" x-text="t('esclEndpoint')"></p>
-        </header>
-        <div class="card-content">
-          <div class="field">
-            <div class="control">
-              <input class="input is-family-monospace" readonly :value="status?.esclUrl" />
-            </div>
-            <p class="help" x-text="t('esclHelp')"></p>
-          </div>
-        </div>
+        <details class="grp" style="margin-top: 12px">
+          <summary x-text="t('capabilities')"></summary>
+          <div class="row"><span x-text="t('resolution')"></span><span class="val" x-text="(status?.capabilities?.resolutions || []).map(r => r === 0 ? t('modeAuto') : r + ' dpi').join(', ')"></span></div>
+          <div class="row"><span x-text="t('color')"></span><span class="val" x-text="(status?.capabilities?.colorModes || []).map(m => modeLabel(m)).join(', ')"></span></div>
+          <div class="row"><span x-text="t('duplex')"></span><span class="val" x-text="status?.capabilities?.duplex ? t('supported') : t('notSupported')"></span></div>
+          <div class="row"><span x-text="t('outputFormat')"></span><span class="val" x-text="(status?.capabilities?.formats || []).map(f => formatLabel(f)).join(', ')"></span></div>
+        </details>
       </div>
-  </div>
-  <footer class="footer">
-    <div class="content has-text-centered">
-      <p>
-        <strong>AirScap</strong> by <a href="https://mzyy94.com">mzyy94</a>.
-        The <a href="https://github.com/mzyy94/airscap">source code</a> is licensed under <a href="https://opensource.org/license/mit">MIT</a>.
+      </template>
+
+      <p class="foot">
+        AirScap by <a href="https://mzyy94.com">mzyy94</a>, <a href="https://github.com/mzyy94/airscap">source code</a> under the <a href="https://opensource.org/license/mit">MIT license</a>.
+        <span x-text="t('forkNote')"></span>
       </p>
     </div>
-  </footer>
-
-  <!-- Scan Result Modal -->
-  <div class="modal" :class="{'is-active': scanPreview.showModal}" x-cloak>
-    <div class="modal-background"></div>
-    <div class="modal-card" style="max-width:90vw; width:640px">
-      <header class="modal-card-head">
-        <p class="modal-card-title" x-text="t('scanResult')"></p>
-        <button class="delete" @click="scanPreview.showModal = false"></button>
-      </header>
-      <section class="modal-card-body" style="padding:0.75rem">
-        <figure class="image has-text-centered" x-data="{ imgError: false }"
-          x-effect="scanPreview.currentPage; scanPreview.pages; imgError = false">
-          <img :src="previewPage?.dataUrl" style="max-height:70vh; object-fit:contain; width:100%;"
-            @error="if (previewPage?.dataUrl) imgError = true" x-show="!imgError">
-          <div x-show="imgError" class="notification is-warning is-light my-4">
-            <p x-text="t('previewUnsupported')"></p>
-            <a class="button is-primary is-small mt-3" :href="previewPage?.dataUrl"
-              :download="'scan_' + (scanPreview.currentPage + 1) + (previewPage?.dataUrl?.startsWith('data:image/tiff') ? '.tiff' : '.jpg')"
-              x-text="t('downloadPage')"></a>
-          </div>
-        </figure>
-      </section>
-      <footer class="modal-card-foot is-flex-direction-column" style="gap:0.5rem">
-        <nav class="pagination is-small is-centered" role="navigation" x-show="scanPreview.pages.length > 1" style="width:100%">
-          <a class="pagination-previous" @click="scanPreview.currentPage--"
-            :disabled="scanPreview.currentPage === 0">&lsaquo;</a>
-          <a class="pagination-next" @click="scanPreview.currentPage++"
-            :disabled="scanPreview.currentPage >= scanPreview.pages.length - 1">&rsaquo;</a>
-          <ul class="pagination-list">
-            <template x-for="i in scanPreview.pages.length" :key="i">
-              <li><a class="pagination-link" :class="{'is-current': scanPreview.currentPage === i - 1}"
-                @click="scanPreview.currentPage = i - 1" x-text="i"></a></li>
-            </template>
-          </ul>
-        </nav>
-        <div class="is-flex is-justify-content-space-between is-align-items-center" style="width:100%">
-          <span class="is-size-7 has-text-grey"
-            x-show="previewPage?.width"
-            x-text="previewPage?.width + ' \u00d7 ' + previewPage?.height + ' px' + (previewPage?.dpi ? ' (' + previewPage.dpi + ' DPI)' : '') + (previewPage?.size ? ' / ' + new Intl.NumberFormat(lang, { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 0 }).format(previewPage.size / 1024) : '')">
-          </span>
-          <div class="buttons mb-0">
-            <a class="button is-primary" :href="previewPage?.dataUrl"
-              :download="'scan_' + (scanPreview.currentPage + 1) + (previewPage?.dataUrl?.startsWith('data:image/tiff') ? '.tiff' : '.jpg')"
-              x-text="t('downloadPage')"></a>
-            <button class="button" @click="scanPreview.showModal = false" x-text="t('close')"></button>
-          </div>
-        </div>
-      </footer>
-    </div>
   </div>
+</div>
 
-  <script>
-    function app() {
-      return {
-        status: null,
-        tick: 0,
-        lang: localStorage.getItem('lang') || (navigator.language.startsWith('ja') ? 'ja' : 'en'),
-        scanConfig: { colorMode: 'auto', resolution: '0', duplex: false, format: 'application/pdf', blankPageRemoval: true, bleedThrough: false, bwDensity: 0, compression: 3, paperSize: 'auto', saveType: 'none', savePath: '', ftpHost: '', ftpUser: '', ftpPassword: '', paperlessUrl: '', paperlessToken: '', airscanForcePaperAuto: false, airscanBleedThrough: false, airscanBwDensity: 0, ocrForButtonScan: false, ocrForAirscan: false },
-        scanJob: { scanning: false, lastError: '', lastScan: '', pages: 0, filePath: '' },
-        scanPreview: { scanning: false, error: '', pages: [], showModal: false, currentPage: 0 },
-        get previewPage() { return this.scanPreview.pages[this.scanPreview.currentPage]; },
-        settingsReady: false,
-        settingsSaved: false,
-        settingsError: false,
-        _saveTimer: null,
+<!-- Preview -->
+<div class="modal" x-cloak x-show="scanPreview.showModal" @keydown.escape.window="scanPreview.showModal = false" @click.self="scanPreview.showModal = false">
+  <div class="sheet" role="dialog" aria-modal="true" :aria-label="t('scanResult')">
+    <header>
+      <span x-text="t('scanResult') + (scanPreview.pages.length > 1 ? ' (' + (scanPreview.currentPage + 1) + '/' + scanPreview.pages.length + ')' : '')"></span>
+      <button type="button" class="link" @click="scanPreview.showModal = false" x-text="t('close')"></button>
+    </header>
+    <div class="img" x-data="{ imgError: false }" x-effect="scanPreview.currentPage; scanPreview.pages; imgError = false">
+      <img :src="previewPage?.dataUrl" :alt="t('scanResult')" @error="if (previewPage?.dataUrl) imgError = true" x-show="!imgError">
+      <p class="warn" x-show="imgError" x-text="t('previewUnsupported')"></p>
+    </div>
+    <footer>
+      <span class="help" x-text="previewMeta"></span>
+      <div style="display:flex; gap:8px; flex-wrap:wrap">
+        <button type="button" class="btn plain" x-show="scanPreview.pages.length > 1" :disabled="scanPreview.currentPage === 0" @click="scanPreview.currentPage--" :aria-label="t('prevPage')">‹</button>
+        <button type="button" class="btn plain" x-show="scanPreview.pages.length > 1" :disabled="scanPreview.currentPage >= scanPreview.pages.length - 1" @click="scanPreview.currentPage++" :aria-label="t('nextPage')">›</button>
+        <a class="btn" style="display:inline-flex; align-items:center; text-decoration:none" :href="previewPage?.dataUrl" :download="previewFilename" x-text="t('downloadPage')"></a>
+      </div>
+    </footer>
+  </div>
+</div>
 
-        t(key) { return MESSAGES[key]?.[this.lang] ?? MESSAGES[key]?.en ?? key; },
+<script>
+  function app() {
+    return {
+      status: null,
+      tick: 0,
+      copied: false,
+      lang: (() => {
+        try { const s = localStorage.getItem('lang'); if (s === 'nl' || s === 'en') return s; } catch (e) {}
+        const n = (navigator.language || 'en').toLowerCase();
+        return n.startsWith('nl') ? 'nl' : 'en';
+      })(),
+      scanConfig: { colorMode: 'auto', resolution: '0', duplex: false, format: 'application/pdf', blankPageRemoval: true, bleedThrough: false, bwDensity: 0, compression: 3, paperSize: 'auto', saveType: 'none', savePath: '', ftpHost: '', ftpUser: '', ftpPassword: '', paperlessUrl: '', paperlessToken: '', airscanForcePaperAuto: false, airscanBleedThrough: false, airscanBwDensity: 0, ocrForButtonScan: false, ocrForAirscan: false },
+      scanJob: { scanning: false, lastError: '', lastScan: '', pages: 0, filePath: '' },
+      scanPreview: { scanning: false, error: '', pages: [], showModal: false, currentPage: 0 },
+      get previewPage() { return this.scanPreview.pages[this.scanPreview.currentPage]; },
+      settingsReady: false,
+      settingsSaved: false,
+      settingsError: false,
+      _saveTimer: null,
 
-        async init() {
-          document.documentElement.lang = this.lang;
-          this.$watch('lang', (val) => { document.documentElement.lang = val; localStorage.setItem('lang', val); });
-          await this.refresh();
-          await this.$nextTick();
-          await this.loadSettings();
-          setInterval(() => { this.refresh(); this.refreshScanStatus(); }, 3000);
-          setInterval(() => this.tick++, 1000);
-        },
+      t(key) { return MESSAGES[key]?.[this.lang] ?? MESSAGES[key]?.en ?? key; },
 
-        async refresh() {
-          try {
-            const resp = await fetch('api/status');
-            if (resp.ok) {
-              this.status = await resp.json();
-            }
-          } catch (e) {
-            console.error('status fetch failed', e);
-            if (this.status) {
-              this.status = { ...this.status, online: false, state: 'offline' };
-            }
-          }
-        },
+      get deviceName() {
+        const n = this.status?.device?.name || 'ScanSnap';
+        return n.replace(/^FUJITSU\s+/i, '');
+      },
+      get lightColor() {
+        if (!this.status?.online || this.status?.adf?.error) return '#FF3B30';
+        if (this.scanJob.scanning || this.scanPreview.scanning) return '#0A84FF';
+        return this.status?.adf?.loaded ? '#0A84FF' : '#34C759';
+      },
+      get statusLine() {
+        if (!this.status) return this.t('loading');
+        if (!this.status.online) return this.t('disconnectWarn');
+        if (this.scanJob.scanning || this.scanPreview.scanning) return this.t('scanning');
+        if (this.status.adf?.error) return this.t('adfErr_' + this.status.adf.error);
+        if (this.status.adf?.loaded) return this.t('readyLoaded');
+        return this.t('readyEmpty');
+      },
+      get compLabel() {
+        return this.t(['', 'compBest', 'compHigh', 'compStandard', 'compSmaller', 'compSmall'][this.scanConfig.compression] || 'compStandard');
+      },
+      get previewMeta() {
+        const p = this.previewPage;
+        if (!p?.width) return '';
+        let s = p.width + ' × ' + p.height + ' px';
+        if (p.dpi) s += ', ' + p.dpi + ' dpi';
+        if (p.size) s += ', ' + new Intl.NumberFormat(this.lang, { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 0 }).format(p.size / 1024);
+        return s;
+      },
+      get previewFilename() {
+        return 'scan_' + (this.scanPreview.currentPage + 1) + (this.previewPage?.dataUrl?.startsWith('data:image/tiff') ? '.tiff' : '.jpg');
+      },
 
-        async loadSettings() {
-          try {
-            const resp = await fetch('api/settings');
-            if (!resp.ok) return;
-            const s = await resp.json();
-            this.scanConfig = {
-              colorMode: s.colorMode || 'auto',
-              resolution: String(s.resolution ?? 0),
-              duplex: s.duplex || false,
-              format: s.format || 'application/pdf',
-              blankPageRemoval: s.blankPageRemoval ?? true,
-              bleedThrough: s.bleedThrough || false,
-              bwDensity: s.bwDensity ?? 0,
-              compression: s.compression || 3,
-              saveType: s.saveType || 'none',
-              savePath: s.savePath || '',
-              ftpHost: s.ftpHost || '',
-              ftpUser: s.ftpUser || '',
-              ftpPassword: s.ftpPassword || '',
-              paperlessUrl: s.paperlessUrl || '',
-              paperlessToken: s.paperlessToken || '',
-              paperSize: s.paperSize || 'auto',
-              airscanForcePaperAuto: s.airscanForcePaperAuto || false,
-              airscanBleedThrough: s.airscanBleedThrough || false,
-              airscanBwDensity: s.airscanBwDensity ?? 0,
-              ocrForButtonScan: s.ocrForButtonScan || false,
-              ocrForAirscan: s.ocrForAirscan || false,
-            };
-            this.clampToCapabilities();
-            this.settingsReady = true;
-          } catch (e) {
-            console.error('settings load failed', e);
-          }
-        },
+      async init() {
+        document.documentElement.lang = this.lang;
+        this.$watch('lang', (val) => {
+          document.documentElement.lang = val;
+          try { localStorage.setItem('lang', val); } catch (e) {}
+        });
+        await this.refresh();
+        await this.$nextTick();
+        await this.loadSettings();
+        this.refreshScanStatus();
+        setInterval(() => { this.refresh(); this.refreshScanStatus(); }, 3000);
+        setInterval(() => this.tick++, 1000);
+      },
 
-        clampToCapabilities() {
-          const caps = this.status?.capabilities;
-          if (!caps) return;
-          const res = caps.resolutions || [];
-          if (res.length && !res.includes(Number(this.scanConfig.resolution))) {
-            this.scanConfig.resolution = String(res[res.length - 1]);
-          }
-          const modes = caps.colorModes || [];
-          if (modes.length && !modes.includes(this.scanConfig.colorMode)) {
-            this.scanConfig.colorMode = modes[0];
-          }
-          const fmts = caps.formats || [];
-          if (fmts.length && !fmts.includes(this.scanConfig.format)) {
-            this.scanConfig.format = fmts[0];
-          }
-          if (!caps.duplex) {
-            this.scanConfig.duplex = false;
-          }
-        },
+      async refresh() {
+        try {
+          const resp = await fetch('api/status');
+          if (resp.ok) this.status = await resp.json();
+        } catch (e) {
+          console.error('status fetch failed', e);
+          if (this.status) this.status = { ...this.status, online: false, state: 'offline' };
+        }
+      },
 
-        debounceSaveSettings() {
-          clearTimeout(this._saveTimer);
-          this._saveTimer = setTimeout(() => this.saveSettings(), 500);
-        },
+      async loadSettings() {
+        try {
+          const resp = await fetch('api/settings');
+          if (!resp.ok) return;
+          const s = await resp.json();
+          this.scanConfig = {
+            colorMode: s.colorMode || 'auto',
+            resolution: String(s.resolution ?? 0),
+            duplex: s.duplex || false,
+            format: s.format || 'application/pdf',
+            blankPageRemoval: s.blankPageRemoval ?? true,
+            bleedThrough: s.bleedThrough || false,
+            bwDensity: s.bwDensity ?? 0,
+            compression: s.compression || 3,
+            saveType: s.saveType || 'none',
+            savePath: s.savePath || '',
+            ftpHost: s.ftpHost || '',
+            ftpUser: s.ftpUser || '',
+            ftpPassword: s.ftpPassword || '',
+            paperlessUrl: s.paperlessUrl || '',
+            paperlessToken: s.paperlessToken || '',
+            paperSize: s.paperSize || 'auto',
+            airscanForcePaperAuto: s.airscanForcePaperAuto || false,
+            airscanBleedThrough: s.airscanBleedThrough || false,
+            airscanBwDensity: s.airscanBwDensity ?? 0,
+            ocrForButtonScan: s.ocrForButtonScan || false,
+            ocrForAirscan: s.ocrForAirscan || false,
+          };
+          this.clampToCapabilities();
+          this.settingsReady = true;
+        } catch (e) {
+          console.error('settings load failed', e);
+        }
+      },
 
-        async saveSettings() {
-          try {
-            const body = {
-              colorMode: this.scanConfig.colorMode,
-              resolution: Number(this.scanConfig.resolution),
-              duplex: this.scanConfig.duplex,
-              format: this.scanConfig.format,
-              blankPageRemoval: this.scanConfig.blankPageRemoval,
-              bleedThrough: this.scanConfig.bleedThrough,
-              bwDensity: Number(this.scanConfig.bwDensity),
-              compression: Number(this.scanConfig.compression),
-              saveType: this.scanConfig.saveType,
-              savePath: this.scanConfig.savePath,
-              ftpHost: this.scanConfig.ftpHost,
-              ftpUser: this.scanConfig.ftpUser,
-              ftpPassword: this.scanConfig.ftpPassword,
-              paperlessUrl: this.scanConfig.paperlessUrl,
-              paperlessToken: this.scanConfig.paperlessToken,
-              paperSize: this.scanConfig.paperSize,
-              airscanForcePaperAuto: this.scanConfig.airscanForcePaperAuto,
-              airscanBleedThrough: this.scanConfig.airscanBleedThrough,
-              airscanBwDensity: Number(this.scanConfig.airscanBwDensity),
-              ocrForButtonScan: this.scanConfig.ocrForButtonScan,
-              ocrForAirscan: this.scanConfig.ocrForAirscan,
-            };
-            const resp = await fetch('api/settings', {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(body),
-            });
-            if (resp.ok) {
-              this.settingsError = false;
-              this.settingsSaved = true;
-              setTimeout(() => this.settingsSaved = false, 2000);
-            } else {
-              this.settingsError = true;
-              setTimeout(() => this.settingsError = false, 3000);
-            }
-          } catch (e) {
-            console.error('settings save failed', e);
-            this.settingsError = true;
-            setTimeout(() => this.settingsError = false, 3000);
-          }
-        },
+      clampToCapabilities() {
+        const caps = this.status?.capabilities;
+        if (!caps) return;
+        const res = caps.resolutions || [];
+        if (res.length && !res.includes(Number(this.scanConfig.resolution))) this.scanConfig.resolution = String(res[res.length - 1]);
+        const modes = caps.colorModes || [];
+        if (modes.length && !modes.includes(this.scanConfig.colorMode)) this.scanConfig.colorMode = modes[0];
+        const fmts = caps.formats || [];
+        if (fmts.length && !fmts.includes(this.scanConfig.format)) this.scanConfig.format = fmts[0];
+        if (!caps.duplex) this.scanConfig.duplex = false;
+      },
 
-        async refreshScanStatus() {
-          try {
-            const resp = await fetch('api/scan/status');
-            if (resp.ok) {
-              const data = await resp.json();
-              this.scanJob.scanning = data.scanning ?? false;
-              this.scanJob.lastError = data.lastError ?? '';
-              this.scanJob.lastScan = data.lastScan ?? '';
-              this.scanJob.pages = data.pages ?? 0;
-              this.scanJob.filePath = data.filePath ?? '';
-            }
-          } catch (e) {
-            // ignore
-          }
-        },
+      toggle(key) {
+        this.scanConfig[key] = !this.scanConfig[key];
+        this.debounceSaveSettings();
+      },
 
-        resLabel(r) {
-          return r === 0 ? this.t('modeAuto') : r + ' dpi';
-        },
+      debounceSaveSettings() {
+        clearTimeout(this._saveTimer);
+        this._saveTimer = setTimeout(() => this.saveSettings(), 500);
+      },
 
-        modeLabel(mode) {
-          const key = { auto: 'modeAuto', color: 'modeColor', grayscale: 'modeGrayscale', bw: 'modeBW' }[mode];
-          return key ? this.t(key) : mode;
-        },
+      async saveSettings() {
+        const c = this.scanConfig;
+        const body = {
+          ...c,
+          resolution: Number(c.resolution),
+          bwDensity: Number(c.bwDensity),
+          compression: Number(c.compression),
+          airscanBwDensity: Number(c.airscanBwDensity),
+        };
+        try {
+          const resp = await fetch('api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          this.settingsError = !resp.ok;
+          this.settingsSaved = resp.ok;
+          setTimeout(() => { this.settingsSaved = false; this.settingsError = false; }, resp.ok ? 2000 : 3000);
+        } catch (e) {
+          console.error('settings save failed', e);
+          this.settingsError = true;
+          setTimeout(() => this.settingsError = false, 3000);
+        }
+      },
 
-        get availableFormats() {
-          if (this.scanConfig.colorMode === 'bw') {
-            return ['application/pdf', 'image/tiff'];
-          }
-          return ['application/pdf', 'image/jpeg'];
-        },
+      async refreshScanStatus() {
+        try {
+          const resp = await fetch('api/scan/status');
+          if (!resp.ok) return;
+          const d = await resp.json();
+          this.scanJob = { scanning: d.scanning ?? false, lastError: d.lastError ?? '', lastScan: d.lastScan ?? '', pages: d.pages ?? 0, filePath: d.filePath ?? '' };
+        } catch (e) { /* ignore */ }
+      },
 
-        onColorModeChange() {
-          if (!this.availableFormats.includes(this.scanConfig.format)) {
-            this.scanConfig.format = 'application/pdf';
-          }
-          this.debounceSaveSettings();
-        },
+      modeLabel(mode) {
+        const key = { auto: 'modeAuto', color: 'modeColor', grayscale: 'modeGrayscale', bw: 'modeBW' }[mode];
+        return key ? this.t(key) : mode;
+      },
 
-        formatLabel(fmt) {
-          return {
-            'application/pdf': 'PDF',
-            'image/jpeg': 'JPEG',
-            'image/tiff': 'TIFF'
-          }[fmt] || fmt;
-        },
+      get availableFormats() {
+        return this.scanConfig.colorMode === 'bw' ? ['application/pdf', 'image/tiff'] : ['application/pdf', 'image/jpeg'];
+      },
 
-        async startScanPreview() {
-          this.scanPreview.scanning = true;
-          this.scanPreview.error = '';
-          try {
-            const resp = await fetch('api/scan/preview', { method: 'POST' });
-            const data = await resp.json();
-            if (!resp.ok) {
-              this.scanPreview.error = data.error || 'Scan failed';
-              return;
-            }
-            this.scanPreview.pages = data.pages;
-            this.scanPreview.currentPage = 0;
-            this.scanPreview.showModal = true;
-          } catch (e) {
-            this.scanPreview.error = e.message;
-          } finally {
-            this.scanPreview.scanning = false;
-          }
-        },
+      onColorModeChange() {
+        if (!this.availableFormats.includes(this.scanConfig.format)) this.scanConfig.format = 'application/pdf';
+        this.debounceSaveSettings();
+      },
 
-        relativeTime(isoStr, _tick) {
-          if (!isoStr) return '';
-          const seconds = Math.floor((Date.now() - new Date(isoStr).getTime()) / 1000);
-          const rtf = new Intl.RelativeTimeFormat(this.lang, { numeric: 'auto', style: 'narrow' });
-          if (seconds < 10) return rtf.format(0, 'second');
-          if (seconds < 60) return rtf.format(-seconds, 'second');
-          if (seconds < 3600) return rtf.format(-Math.floor(seconds / 60), 'minute');
-          return new Date(isoStr).toLocaleTimeString(this.lang === 'ja' ? 'ja-JP' : 'en-US');
-        },
-      };
-    }
-  </script>
+      formatLabel(fmt) {
+        return { 'application/pdf': 'PDF', 'image/jpeg': 'JPEG', 'image/tiff': 'TIFF' }[fmt] || fmt;
+      },
+
+      signed(v) { return (v > 0 ? '+' : '') + v; },
+
+      async copyEscl() {
+        try {
+          await navigator.clipboard.writeText(this.status?.esclUrl || '');
+          this.copied = true;
+          setTimeout(() => this.copied = false, 1500);
+        } catch (e) { /* clipboard not available, e.g. over plain http */ }
+      },
+
+      async startScanPreview() {
+        this.scanPreview.scanning = true;
+        this.scanPreview.error = '';
+        try {
+          const resp = await fetch('api/scan/preview', { method: 'POST' });
+          const data = await resp.json();
+          if (!resp.ok) { this.scanPreview.error = data.error || this.t('scanFailed'); return; }
+          this.scanPreview.pages = data.pages;
+          this.scanPreview.currentPage = 0;
+          this.scanPreview.showModal = true;
+        } catch (e) {
+          this.scanPreview.error = e.message;
+        } finally {
+          this.scanPreview.scanning = false;
+        }
+      },
+
+      relativeTime(isoStr, _tick) {
+        if (!isoStr) return '';
+        const seconds = Math.floor((Date.now() - new Date(isoStr).getTime()) / 1000);
+        const rtf = new Intl.RelativeTimeFormat(this.lang, { numeric: 'auto', style: 'long' });
+        if (seconds < 10) return rtf.format(0, 'second');
+        if (seconds < 60) return rtf.format(-seconds, 'second');
+        if (seconds < 3600) return rtf.format(-Math.floor(seconds / 60), 'minute');
+        if (seconds < 86400) return rtf.format(-Math.floor(seconds / 3600), 'hour');
+        return new Date(isoStr).toLocaleString(this.lang);
+      },
+    };
+  }
+</script>
 </body>
 </html>
