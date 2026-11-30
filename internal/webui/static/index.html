@@ -281,12 +281,16 @@
           <div x-show="scanConfig.saveType === 'paperless'">
             <div class="row stack">
               <label for="purl" class="help" x-text="t('paperlessBaseUrl')"></label>
-              <input id="purl" class="fld" type="url" x-model="scanConfig.paperlessUrl" placeholder="http://paperless.local:8000" @change="debounceSaveSettings()">
+              <input id="purl" class="fld" type="url" x-model="scanConfig.paperlessUrl" placeholder="http://paperless.local:8000" @input="paperlessTest.result = null" @change="debounceSaveSettings()">
             </div>
             <div class="row stack">
               <label for="ptok" class="help" x-text="t('apiToken')"></label>
               <input id="ptok" class="fld" type="password" autocomplete="new-password" x-model="scanConfig.paperlessToken" :placeholder="secretsSet.paperlessToken ? t('secretKept') : ''" @change="debounceSaveSettings()">
               <p class="help" x-text="t('apiTokenHelp')"></p>
+            </div>
+            <div class="row" style="justify-content:flex-start">
+              <button type="button" class="btn plain" style="min-height:40px" :disabled="paperlessTest.running || !scanConfig.paperlessUrl" @click="testPaperless()" x-text="paperlessTest.running ? t('testing') : t('testConnection')"></button>
+              <span role="status" class="help" x-show="paperlessTest.result" :style="'color:' + (paperlessTest.result?.ok ? 'var(--green)' : 'var(--red)')" x-text="paperlessTestText"></span>
             </div>
           </div>
         </div>
@@ -406,6 +410,7 @@
       scanPreview: { scanning: false, error: '', pages: [], showModal: false, currentPage: 0 },
       get previewPage() { return this.scanPreview.pages[this.scanPreview.currentPage]; },
       secretsSet: { ftpPassword: false, paperlessToken: false },
+      paperlessTest: { running: false, result: null },
       settingsReady: false,
       settingsSaved: false,
       settingsError: false,
@@ -440,6 +445,29 @@
         if (p.dpi) s += ', ' + p.dpi + ' dpi';
         if (p.size) s += ', ' + new Intl.NumberFormat(this.lang, { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 0 }).format(p.size / 1024);
         return s;
+      },
+      get paperlessTestText() {
+        const r = this.paperlessTest.result;
+        if (!r) return '';
+        let s = this.t('pl_' + r.code);
+        if (r.ok && r.version) s += ' (Paperless-ngx ' + r.version + ')';
+        if (r.code === 'http_error' && r.status) s += ' (HTTP ' + r.status + ')';
+        return s;
+      },
+      async testPaperless() {
+        this.paperlessTest = { running: true, result: null };
+        try {
+          const resp = await fetch('api/paperless/test', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: this.scanConfig.paperlessUrl, token: this.scanConfig.paperlessToken }),
+          });
+          this.paperlessTest.result = resp.ok ? await resp.json() : { ok: false, code: 'http_error', status: resp.status };
+        } catch (e) {
+          this.paperlessTest.result = { ok: false, code: 'airscap_unreachable' };
+        } finally {
+          this.paperlessTest.running = false;
+        }
       },
       get previewFilename() {
         return 'scan_' + (this.scanPreview.currentPage + 1) + (this.previewPage?.dataUrl?.startsWith('data:image/tiff') ? '.tiff' : '.jpg');

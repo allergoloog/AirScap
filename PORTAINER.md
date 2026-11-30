@@ -44,6 +44,7 @@ Open `http://<je-nas>:<LISTEN_PORT>/ui/`.
 
 - Bovenaan zie je of de scanner **verbonden** is en of er papier ligt.
 - Kies onder **Bestemming** voor **Paperless** en vul het adres van Paperless-ngx in (bijvoorbeeld `http://192.168.1.10:8000`) en een API-token (in Paperless onder je profiel).
+- Klik op **Verbinding testen**. Je ziet meteen of het adres klopt en of Paperless het token accepteert, zonder dat je hoeft te scannen.
 - Kies de instellingen voor de scanknop: kleur, resolutie, dubbelzijdig, lege pagina's overslaan.
 - Leg papier in en druk op de knop van de scanner. Met **Scannen en bekijken** kun je ook vanuit de browser een testscan maken.
 
@@ -67,7 +68,7 @@ Blijft hij bij stap 1 of 2 hangen, controleer dan het IP-adres, of de ScanSnap-s
 - **Mislukte upload:** lukt het uploaden naar Paperless-ngx of FTP niet (Paperless uit, verkeerd token), dan bewaart AirScap de scan in het volume `airscap-data` onder `unsent/`. De foutmelding in de web-UI noemt die map. Je hoeft dan niet opnieuw te scannen.
 - **Bestemming Map:** bestanden worden eerst onder een verborgen tijdelijke naam geschreven en pas daarna hernoemd. Paperless pakt dus nooit een half geschreven PDF op.
 - **Wachtwoord en token** worden opgeslagen in `settings.json` in het volume (alleen leesbaar voor de container) en nooit naar de browser gestuurd. Laat het veld leeg om de opgeslagen waarde te houden.
-- **Geen inlog op de web-UI.** Iedereen in je netwerk die de poort kan bereiken, kan de instellingen wijzigen en scannen. Zet hem achter je reverse proxy met inlog (bijvoorbeeld Nginx Proxy Manager met Authentik) of beperk de poort met de firewall van de NAS.
+- **Alleen in je thuisnetwerk.** De web-UI heeft geen inlog. Zet hem dus niet in je reverse proxy (Nginx Proxy Manager, Cloudflare Tunnel) en maak geen port forward. Dan is hij alleen vanuit je eigen netwerk bereikbaar.
 
 ## 7. Bijwerken
 
