@@ -34,10 +34,23 @@ type Scanner struct {
 	reconnDone   chan struct{}
 }
 
+// TokenFromMAC makes the session token the MAC address of the local
+// interface plus two zero bytes, as ScanSnap Home does, instead of six random
+// bytes. Experimental (iX1500); set from AIRSCAP_TOKEN=mac.
+var TokenFromMAC bool
+
 // New creates a Scanner targeting the given host with a pre-computed identity.
 func New(host string, dataPort, controlPort uint16, identity string) *Scanner {
 	var token [8]byte
 	rand.Read(token[:6])
+	if TokenFromMAC {
+		if mac, err := vens.LocalMAC(vens.GetLocalIP(host)); err == nil {
+			copy(token[:6], mac)
+			token[6], token[7] = 0, 0
+		} else {
+			slog.Warn("token from MAC failed, using random token", "err", err)
+		}
+	}
 	slog.Debug("scanner created", "host", host, "dataPort", dataPort, "controlPort", controlPort, "token", fmt.Sprintf("%x", token))
 	return &Scanner{
 		host:        host,

@@ -70,6 +70,11 @@ func main() {
 		slog.Info("reserve mode set for ssNR scanners", "mode", n)
 	}
 
+	if strings.EqualFold(os.Getenv("AIRSCAP_TOKEN"), "mac") {
+		scanner.TokenFromMAC = true
+		slog.Info("session token from MAC address")
+	}
+
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
