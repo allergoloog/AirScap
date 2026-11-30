@@ -50,6 +50,31 @@ func main() {
 		}
 		password = strings.TrimSpace(string(data))
 	}
+	// iX1500 (ssNR) reserve settings; ignored for VENS scanners such as the iX500.
+	if v := os.Getenv("AIRSCAP_HOST_ID"); v != "" {
+		id, err := vens.ParseHostID(v)
+		if err != nil {
+			slog.Error("invalid AIRSCAP_HOST_ID", "err", err)
+			os.Exit(1)
+		}
+		vens.SetHostID(id)
+		slog.Info("host ID set for ssNR scanners")
+	}
+	if v := os.Getenv("AIRSCAP_RESERVE_MODE"); v != "" {
+		n, err := strconv.ParseUint(v, 0, 32)
+		if err != nil {
+			slog.Error("invalid AIRSCAP_RESERVE_MODE", "err", err)
+			os.Exit(1)
+		}
+		vens.SetReserveMode(uint32(n))
+		slog.Info("reserve mode set for ssNR scanners", "mode", n)
+	}
+
+	if strings.EqualFold(os.Getenv("AIRSCAP_TOKEN"), "mac") {
+		scanner.TokenFromMAC = true
+		slog.Info("session token from MAC address")
+	}
+
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
