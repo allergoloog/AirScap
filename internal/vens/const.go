@@ -1,10 +1,41 @@
 package vens
 
+import (
+	"encoding/binary"
+	"sync/atomic"
+)
+
 // Protocol magic bytes.
 var (
 	Magic     = [4]byte{'V', 'E', 'N', 'S'}
 	MagicSSNR = [4]byte{'s', 's', 'N', 'R'}
 )
+
+// protocolMagic is the magic used in TCP packets sent to the scanner. The
+// iX500 uses "VENS"; the iX1500 greets with "ssNR" on its TCP channels, and
+// from then on AirScap answers in kind. Zero means "VENS".
+var protocolMagic atomic.Uint32
+
+// ProtocolMagic returns the magic to put in outgoing TCP packets.
+func ProtocolMagic() [4]byte {
+	v := protocolMagic.Load()
+	if v == 0 {
+		return Magic
+	}
+	var m [4]byte
+	binary.BigEndian.PutUint32(m[:], v)
+	return m
+}
+
+// setProtocolMagic switches the magic for outgoing TCP packets.
+func setProtocolMagic(m [4]byte) {
+	protocolMagic.Store(binary.BigEndian.Uint32(m[:]))
+}
+
+// isKnownMagic reports whether m is a magic sent by a supported scanner.
+func isKnownMagic(m [4]byte) bool {
+	return m == Magic || m == MagicSSNR
+}
 
 // Network ports used by the ScanSnap protocol.
 const (
