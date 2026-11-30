@@ -461,3 +461,15 @@ De experimenten van PR #7 (`AIRSCAP_HOST_ID`, `AIRSCAP_TOKEN`, `AIRSCAP_RESERVE_
 
 Per proef één poging. Na een mislukte sessie 2 minuten wachten of de scanner uit en aan zetten (zie §10 over de stilte na een sessie).
 
+### 11.5 Stand van de uitvoering (1 december 2026)
+
+Branch `ix1500-ssnr`. Gedaan, nog niet tegen de echte scanner getest:
+
+- `internal/ssnr/`: kaders, besturingskanaal (`0x13`, `0x30`, `0x12`, `RESERVE`, `0x41` met gebruikers lezen, aanmelden, profiel kiezen), scankanaal met C2-polling, sessie zoals ScanSnap Home (twee scankanalen, heartbeat, aanmelden elke 10 s), scanvolgorde `D5…D6`, knoppakket, 180° draaien, identiteit (eigen bestand of bestaande gebruiker). **Geen** `0x0110` (profielen schrijven) en geen claim.
+- Tests: byte-voor-byte tegen ScanSnack's opnames (`RESERVE`-inhoud, aanmelden, E9/D4, CDB's, beeldinfo) en een nepscanner over TCP die verbinden, scannen, lege lader en -7 naspeelt.
+- `internal/scanner`: kiest het ssNR-pad als zoeken `ssNR` meldt; daarna verbindt het zonder opnieuw te zoeken. Scannen via de web-UI en via de knop gaat door de bestaande opslag (map, FTP, Paperless). AirScan/eSCL voor de iX1500 nog niet (geeft een duidelijke fout). Na een geweigerde `RESERVE` geen automatische nieuwe poging.
+- `AIRSCAP_HOST_ID` + `AIRSCAP_USER_ID`: een bestaande scannergebruiker gebruiken (bijv. de ScanSnap Home-gebruiker: registerwaarden `SingleModeID` en `UserID`). Zonder deze twee maakt AirScap een eigen identiteit in `/data/ssnr-identity.json`; die werkt pas na claim (nog niet gebouwd).
+- De `RESERVE`-experimenten van PR #7 (`AIRSCAP_TOKEN`, `AIRSCAP_RESERVE_MODE`, het ssNR-stuk in `vens.MarshalReserveRequest`) zijn verwijderd; de iX500 krijgt weer exact het oude pakket.
+
+Nog open: het eerste beeld na 180° draaien heeft nog de achtergrondrand (bijsnijden niet gebouwd); combinaties anders dan grijs/150, kleur/300, kleur/600 zijn afgeleid; `200 dpi` wordt 300.
+

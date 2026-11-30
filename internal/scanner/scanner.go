@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mzyy94/airscap/internal/ssnr"
 	"github.com/mzyy94/airscap/internal/vens"
 )
 
@@ -31,7 +32,12 @@ type Scanner struct {
 	scanParams       *vens.ScanParams // capabilities from INQUIRY VPD 0xF0
 	wifiState        uint32           // last GET_WIFI_STATUS state (signal strength, 0 to 3)
 
-	pairingBlocked bool // set after an ssNR scanner rejected RESERVE; stops auto-retry
+	pairingBlocked bool // set after an iX1500 rejected RESERVE; stops auto-retry
+
+	// iX1500 ("ssNR"): see ix1500.go
+	format    string         // protocol format from discovery ("VENS" or "ssNR")
+	ix        *ssnr.Device   // set once an ssNR scanner was found
+	ssnrIdent *ssnr.Identity // identity for ssNR scanners
 
 	reconnCancel context.CancelFunc
 	reconnDone   chan struct{}
@@ -40,23 +46,10 @@ type Scanner struct {
 // ErrPairingRejected is returned when the scanner refuses the RESERVE request.
 var ErrPairingRejected = errors.New("pairing rejected by scanner")
 
-// TokenFromMAC makes the session token the MAC address of the local
-// interface plus two zero bytes, as ScanSnap Home does, instead of six random
-// bytes. Experimental (iX1500); set from AIRSCAP_TOKEN=mac.
-var TokenFromMAC bool
-
 // New creates a Scanner targeting the given host with a pre-computed identity.
 func New(host string, dataPort, controlPort uint16, identity string) *Scanner {
 	var token [8]byte
 	rand.Read(token[:6])
-	if TokenFromMAC {
-		if mac, err := vens.LocalMAC(vens.GetLocalIP(host)); err == nil {
-			copy(token[:6], mac)
-			token[6], token[7] = 0, 0
-		} else {
-			slog.Warn("token from MAC failed, using random token", "err", err)
-		}
-	}
 	slog.Debug("scanner created", "host", host, "dataPort", dataPort, "controlPort", controlPort, "token", fmt.Sprintf("%x", token))
 	return &Scanner{
 		host:        host,
@@ -71,8 +64,12 @@ func New(host string, dataPort, controlPort uint16, identity string) *Scanner {
 // Online returns whether the scanner session is active (thread-safe).
 func (s *Scanner) Online() bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.connected
+	ix, connected := s.ix, s.connected
+	s.mu.Unlock()
+	if ix != nil {
+		return connected && ix.Online()
+	}
+	return connected
 }
 
 // Connect establishes a session with the scanner: discovery, heartbeat, configure, data setup.
@@ -84,7 +81,14 @@ func (s *Scanner) Connect(ctx context.Context) error {
 		s.heartbeat = nil
 	}
 	s.connected = false
+	format := s.format
 	s.mu.Unlock()
+
+	// iX1500: the scanner ignores discovery while and shortly after a session
+	// is open, so once it is known, connect directly.
+	if format == "ssNR" {
+		return s.connectSSNR(ctx)
+	}
 
 	// Step 1: UDP discovery to let the scanner know our token
 	slog.Debug("discovery...", "host", s.host)
@@ -96,6 +100,14 @@ func (s *Scanner) Connect(ctx context.Context) error {
 		return fmt.Errorf("discovery: %w", err)
 	}
 	slog.Debug("discovery OK", "name", info.Name, "serial", info.Serial, "ip", info.DeviceIP, "dataPort", info.DataPort, "controlPort", info.ControlPort)
+	s.mu.Lock()
+	s.format = info.Format
+	s.name = info.Name
+	s.serial = info.Serial
+	s.mu.Unlock()
+	if info.Format == "ssNR" {
+		return s.connectSSNR(ctx)
+	}
 
 	// Update ports from discovery response
 	if info.DataPort != 0 {
@@ -126,7 +138,6 @@ func (s *Scanner) Connect(ctx context.Context) error {
 		s.mu.Lock()
 		s.heartbeat = nil
 		s.mu.Unlock()
-		s.blockRetryIfSSNR("RESERVE failed: " + err.Error())
 		return fmt.Errorf("configure: %w", err)
 	}
 	if !accepted {
@@ -134,7 +145,6 @@ func (s *Scanner) Connect(ctx context.Context) error {
 		s.mu.Lock()
 		s.heartbeat = nil
 		s.mu.Unlock()
-		s.blockRetryIfSSNR("RESERVE rejected")
 		return ErrPairingRejected
 	}
 
@@ -194,6 +204,9 @@ func (s *Scanner) StartScan(cfg vens.ScanConfig) (*vens.ScanSession, error) {
 	if !s.Online() {
 		return nil, fmt.Errorf("scanner not connected")
 	}
+	if s.isSSNR() {
+		return nil, errSSNRNoESCL
+	}
 	slog.Info("starting scan session", "colorMode", cfg.ColorMode, "quality", cfg.Quality, "duplex", cfg.Duplex, "paperSize", cfg.PaperSize)
 	dataCh := vens.NewDataChannel(s.host, s.dataPort, s.token)
 	return dataCh.StartScan(cfg)
@@ -203,6 +216,9 @@ func (s *Scanner) StartScan(cfg vens.ScanConfig) (*vens.ScanSession, error) {
 func (s *Scanner) Scan(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.Page, error) {
 	if !s.Online() {
 		return nil, fmt.Errorf("scanner not connected")
+	}
+	if s.isSSNR() {
+		return s.scanSSNR(cfg, onPage)
 	}
 	slog.Info("starting scan", "colorMode", cfg.ColorMode, "quality", cfg.Quality, "duplex", cfg.Duplex, "paperSize", cfg.PaperSize)
 	dataCh := vens.NewDataChannel(s.host, s.dataPort, s.token)
@@ -225,6 +241,14 @@ func (s *Scanner) Scan(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.Page
 // Disconnect deregisters from the scanner and stops heartbeat.
 func (s *Scanner) Disconnect() {
 	slog.Debug("disconnecting from scanner...")
+	if s.isSSNR() {
+		s.ix.Close()
+		s.mu.Lock()
+		s.connected = false
+		s.mu.Unlock()
+		slog.Info("disconnected from scanner")
+		return
+	}
 	if s.control != nil {
 		if err := s.control.Deregister(s.token); err != nil {
 			slog.Warn("deregister failed", "err", err)
@@ -248,6 +272,9 @@ func (s *Scanner) markOffline() {
 		return
 	}
 	slog.Warn("scanner went offline", "host", s.host)
+	if s.ix != nil {
+		go s.ix.Close() // session is dead; the next Connect opens a new one
+	}
 	if s.heartbeat != nil {
 		s.heartbeat.Stop()
 		s.heartbeat = nil
@@ -294,6 +321,15 @@ func (s *Scanner) reconnectLoop(ctx context.Context) {
 
 func (s *Scanner) healthCheck() {
 	s.mu.Lock()
+	ix := s.ix
+	s.mu.Unlock()
+	if ix != nil {
+		if !ix.Online() {
+			s.markOffline()
+		}
+		return
+	}
+	s.mu.Lock()
 	ctrl := s.control
 	token := s.token
 	s.mu.Unlock()
@@ -313,13 +349,9 @@ func (s *Scanner) healthCheck() {
 	s.mu.Unlock()
 }
 
-// blockRetryIfSSNR stops automatic reconnects for ssNR scanners (iX1500).
-// The iX1500 stops answering discovery after a series of failed RESERVE
-// requests and only recovers after a power cycle, so it gets one attempt.
-func (s *Scanner) blockRetryIfSSNR(reason string) {
-	if vens.ProtocolMagic() != vens.MagicSSNR {
-		return
-	}
+// blockRetry stops automatic reconnects (iX1500 after a rejected RESERVE).
+// Repeated attempts keep the scanner busy until it is power-cycled.
+func (s *Scanner) blockRetry(reason string) {
 	s.mu.Lock()
 	s.pairingBlocked = true
 	s.mu.Unlock()
@@ -341,7 +373,7 @@ func (s *Scanner) tryReconnect(ctx context.Context) {
 
 // CheckSenseStatus probes the scanner for error conditions via REQUEST SENSE.
 func (s *Scanner) CheckSenseStatus() *vens.ScanError {
-	if !s.Online() {
+	if !s.Online() || s.isSSNR() {
 		return nil
 	}
 	dataCh := vens.NewDataChannel(s.host, s.dataPort, s.token)
@@ -352,6 +384,9 @@ func (s *Scanner) CheckSenseStatus() *vens.ScanError {
 func (s *Scanner) CheckADFStatus() (*vens.ADFStatus, error) {
 	if !s.Online() {
 		return nil, fmt.Errorf("scanner not connected")
+	}
+	if s.isSSNR() {
+		return s.adfStatusSSNR()
 	}
 	dataCh := vens.NewDataChannel(s.host, s.dataPort, s.token)
 	return dataCh.CheckADFStatus()

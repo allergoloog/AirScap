@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"time"
 
+	"github.com/mzyy94/airscap/internal/ssnr"
 	"github.com/mzyy94/airscap/internal/vens"
 )
 
@@ -14,6 +16,9 @@ type ButtonListener struct {
 	conn     *net.UDPConn
 	callback func()
 	done     chan struct{}
+
+	lastSSNR   *byte // counter of the last iX1500 panel request
+	lastSSNRAt time.Time
 }
 
 // NewButtonListener creates a ButtonListener that calls callback on button press.
@@ -62,6 +67,20 @@ func (b *ButtonListener) loop(ctx context.Context) {
 				return
 			}
 			slog.Debug("button listener read error", "err", err)
+			continue
+		}
+
+		// iX1500: "Scan" on the touch panel arrives three times with the same counter.
+		if note, ok := ssnr.ParseNotification(buf[:n]); ok {
+			if b.lastSSNR != nil && *b.lastSSNR == note.Counter && time.Since(b.lastSSNRAt) < 10*time.Second {
+				continue
+			}
+			c := note.Counter
+			b.lastSSNR, b.lastSSNRAt = &c, time.Now()
+			slog.Info("touch panel scan request received", "counter", note.Counter, "remote", remote)
+			if b.callback != nil {
+				b.callback()
+			}
 			continue
 		}
 

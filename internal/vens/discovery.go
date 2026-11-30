@@ -18,33 +18,6 @@ func NewToken() [8]byte {
 	return token
 }
 
-// LocalMAC returns the hardware address of the interface that has the given IPv4 address.
-func LocalMAC(ip string) (net.HardwareAddr, error) {
-	want := net.ParseIP(ip)
-	if want == nil {
-		return nil, fmt.Errorf("invalid IP %q", ip)
-	}
-	ifaces, err := net.Interfaces()
-	if err != nil {
-		return nil, err
-	}
-	for _, iface := range ifaces {
-		if len(iface.HardwareAddr) != 6 {
-			continue
-		}
-		addrs, err := iface.Addrs()
-		if err != nil {
-			continue
-		}
-		for _, a := range addrs {
-			if n, ok := a.(*net.IPNet); ok && n.IP.Equal(want) {
-				return iface.HardwareAddr, nil
-			}
-		}
-	}
-	return nil, fmt.Errorf("no interface with address %s", ip)
-}
-
 // GetLocalIP returns the local IP used to reach the given target.
 // It dials a UDP socket to the target to let the OS routing table
 // pick the correct outbound interface. If targetIP is empty,
