@@ -333,15 +333,27 @@ func (s *ScanSession) NextPage() (Page, error) {
 			s.done = true
 			return Page{}, fmt.Errorf("status check recv: %w", err)
 		}
+		var scanStatus uint32
+		haveScanStatus := false
 		if len(statusResp) >= StatusRespScanStatusOffset+4 {
-			scanStatus := binary.BigEndian.Uint32(statusResp[StatusRespScanStatusOffset : StatusRespScanStatusOffset+4])
+			scanStatus = binary.BigEndian.Uint32(statusResp[StatusRespScanStatusOffset : StatusRespScanStatusOffset+4])
+			haveScanStatus = true
 			slog.Info("scan status", "status", fmt.Sprintf("0x%08X", scanStatus))
 		}
 
 		// Check for scanner error (multi-feed, etc.) at offset 44
 		if len(statusResp) >= StatusRespErrorOffset+4 {
 			errorField := binary.BigEndian.Uint32(statusResp[StatusRespErrorOffset : StatusRespErrorOffset+4])
-			if errorCode := uint16(errorField & 0xFFFF); errorCode != 0 {
+			errorCode := uint16(errorField & 0xFFFF)
+			// iX500 reports 0x2000 together with "no paper" after the last
+			// sheet has been transferred. That is the normal end of a batch,
+			// not a failure (see upstream issue #1).
+			if errorCode == ErrorCodeEndOfBatch && haveScanStatus && !HasPaper(scanStatus) {
+				slog.Info("scan complete", "errorCode", fmt.Sprintf("0x%04X", errorCode), "adf", "empty")
+				s.done = true
+				return Page{}, io.EOF
+			}
+			if errorCode != 0 {
 				s.done = true
 				kind := ErrorCodeToKind(errorCode)
 				msg := fmt.Sprintf("scanner error 0x%04X", errorCode)
