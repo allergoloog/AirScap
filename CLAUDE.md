@@ -4,7 +4,7 @@ AirScap is een bridge in Go voor ScanSnap-scanners via wifi. Het spreekt het eig
 
 ## Huidige opdracht: iX1500
 
-Lees eerst `docs/ix1500-onderzoek.md`. Kort: zoeken en het welkomstpakket werken, maar de iX1500 weigert het koppelen op de manier van de iX500 (`RESERVE` 0x11, status -5). ScanSnap Home koppelt met opdracht `0x41` en JSON-berichten. Het plan staat in §6 van dat document.
+Lees eerst `docs/ix1500-onderzoek.md`. Kort: zoeken en het welkomstpakket werken, maar de iX1500 weigert het koppelen op de manier van de iX500 (`RESERVE` 0x11, status -5). ScanSnap Home registreert eerst een host-ID (8 bytes) en naam op de scanner (`0x41`/`0x100c`) en stuurt `RESERVE` met interface-versie `0x0100` en dat host-ID. AirScap stuurt `0x0004` en nullen. Uitleg in §8 van dat document. Het actuele plan staat in §8.6.
 
 De gebruiker heeft een iX1500 op `192.168.2.153`. AirScap draait op de NAS `192.168.2.100`. ScanSnap Home draait in een Windows-VM op `192.168.2.181`. Behalve bij opnames moet ScanSnap Home uit staan: de scanner praat met één programma tegelijk.
 
