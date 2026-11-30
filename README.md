@@ -2,7 +2,7 @@
 
 <h2 align="center">AirScap</h2>
 
-<h3 align="center">レガシー Wi-Fi ScanSnap 向け AirScan ブリッジ</h3>
+<h3 align="center">AirScan bridge for legacy Wi-Fi ScanSnap scanners</h3>
 
 <p align="center">
   <a href="https://github.com/mzyy94/airscap/actions/workflows/test.yml"><img src="https://github.com/mzyy94/airscap/actions/workflows/test.yml/badge.svg?branch=master" alt="CI"></a>
@@ -11,34 +11,33 @@
 </p>
 
 <p align="center">
-  <a href="#インストール">インストール</a>&ensp;&bull;&ensp;
-  <a href="#クイックスタート">クイックスタート</a>&ensp;&bull;&ensp;
+  <a href="#installation">Installation</a>&ensp;&bull;&ensp;
+  <a href="#quick-start">Quick Start</a>&ensp;&bull;&ensp;
   <a href="#web-ui">Web UI</a>&ensp;&bull;&ensp;
-  <a href="#設定">設定</a>&ensp;&bull;&ensp;
-  <a href="#ocr-ツール">OCR</a>&ensp;&bull;&ensp;
-  <a href="protocol.md">プロトコル仕様</a>&ensp;&bull;&ensp;
-  <a href="README.en.md">🇺🇸 English</a>
+  <a href="#configuration">Configuration</a>&ensp;&bull;&ensp;
+  <a href="#ocr-tool">OCR</a>&ensp;&bull;&ensp;
+  <a href="protocol.en.md">Protocol Docs</a>
 </p>
 
 ---
 
-## AirScap とは
+## What is AirScap?
 
-ScanSnap iX500 の Wi-Fi スキャンを支えていた **ScanSnap Connect Application** は提供を終了していました。現在公開されているScanSnap Homeは iX500 をサポートしておらず、無線LANによるスキャンをする術を失ってしまいました。 AirScap は、 iX500 を含むレガシーな ScanSnap を AirScan プロトコルに対応させ、無線経由のスキャンを蘇らせるプロトコルブリッジです。
+The **ScanSnap Connect Application** that enabled Wi-Fi scanning for the iX500 has been discontinued. The currently available ScanSnap Home does not support the iX500, leaving no way to scan over Wi-Fi. AirScap is a protocol bridge that brings legacy ScanSnap scanners including the iX500 back to life by making them AirScan-compatible.
 
-ScanSnap iX500 が Wi-Fi で使用する独自プロトコル **VENS** を Go でネイティブ実装し、標準的な **eSCL (AirScan)** ネットワークスキャナとして公開します。
+It natively implements the proprietary **VENS** protocol used by ScanSnap iX500 over Wi-Fi in Go, and exposes it as a standard **eSCL (AirScan)** network scanner.
 
-| プラットフォーム | クライアント |
+| Platform | Client |
 |----------|--------|
-| **macOS** | イメージキャプチャ、プレビュー |
-| **Linux** | SANE (`sane-airscan`)、scanservjs |
+| **macOS** | Image Capture, Preview |
+| **Linux** | SANE (`sane-airscan`), scanservjs |
 | **Windows** | Windows Scan (WSD) |
 
-## アーキテクチャ
+## Architecture
 
 ```mermaid
 flowchart TB
-    A[macOS イメージキャプチャ] & B[Linux SANE] & C[Windows Scan]
+    A[macOS Image Capture] & B[Linux SANE] & C[Windows Scan]
 
     subgraph airscap["AirScap"]
         E[eSCL Server] --- F[mDNS _uscan] --- G["Web UI (:8080)"]
@@ -48,50 +47,50 @@ flowchart TB
     airscap -- "VENS (UDP/TCP)" <--> S[ScanSnap iX500]
 ```
 
-## 特徴
+## Features
 
-- **ドライバ不要** &mdash; eSCL/AirScan 対応クライアントからそのまま利用可能
-- **ゼロコンフィグ** &mdash; ネットワーク上の ScanSnap を自動検出して接続
-- **多彩なスキャン** &mdash; カラー / グレースケール / 白黒、両面、PDF / JPEG / TIFF 出力、JPEG 画質調整、白紙スキップ、裏写り軽減に対応
-- **物理ボタン対応** &mdash; スキャナ本体のボタンを押してスキャンジョブを実行。保存先はローカル / FTP / [Paperless-ngx] から選択
-- **Web UI** &mdash; ブラウザから設定変更やステータス確認が可能（英語 / 日本語）
-- **シングルバイナリ** &mdash; Pure Go、CGO 不要でクロスコンパイル可能。systemd サービスユニット同梱
-- **OCR 対応** &mdash; 日本語 OCR エンジンを内蔵し、スキャン時に検索可能な PDF を直接生成。スタンドアロンの `ndlocr-pdf` コマンドも付属
+- **Driver-free scanning** &mdash; Works with any eSCL/AirScan client out of the box
+- **Zero configuration** &mdash; Auto-discovers ScanSnap on the network and connects
+- **Versatile scanning** &mdash; Color / grayscale / B&W, duplex, PDF / JPEG / TIFF output, JPEG quality control, blank page removal, bleed-through reduction
+- **Physical button support** &mdash; Press the scanner button to trigger a scan job. Save to local folder / FTP / [Paperless-ngx] from your choice
+- **Web UI** &mdash; Configure settings and monitor status from your browser (English / Japanese)
+- **Single binary** &mdash; Pure Go, no CGO required, cross-compilable. Ships with a systemd service unit
+- **OCR support** &mdash; Built-in Japanese OCR engine generates searchable PDFs directly during scanning. Also includes a standalone `ndlocr-pdf` command
 
 [Paperless-ngx]: https://github.com/paperless-ngx/paperless-ngx
 
-## 動作確認済み環境
+## Tested Environment
 
-開発・テストは **ScanSnap iX500** と **macOS イメージキャプチャ**で行っています。同じ VENS プロトコルを使用する他の ScanSnap モデルでも動作する可能性がありますが、未検証です。他のクライアントソフトウェア（SANE、Windows Scan 等）との互換性も保証されていません。
+Development and testing were done with a **ScanSnap iX500** and **macOS Image Capture**. Other ScanSnap models using the same VENS protocol may work but have not been tested. Compatibility with other client software (SANE, Windows Scan, etc.) is not guaranteed.
 
 > [!TIP]
-> **Linux で USB 接続する場合:** USB 接続であれば SANE の標準ドライバ [`sane-epjitsu`](http://www.sane-project.org/man/sane-epjitsu.5.html) が ScanSnap iX500 をサポートしています。AirScap は Wi-Fi 経由でのスキャンを実現するためのものなので、USB 接続の場合は SANE ドライバをお使いください。
+> **Using USB on Linux?** The standard SANE driver [`sane-epjitsu`](http://www.sane-project.org/man/sane-epjitsu.5.html) supports the ScanSnap iX500 over USB. AirScap is designed for Wi-Fi scanning only &mdash; if you have a USB connection, use the SANE driver instead.
 
-## インストール
+## Installation
 
-### リリースパッケージ（Debian/Ubuntu）
+### From Release (Debian/Ubuntu)
 
-[Releases](https://github.com/mzyy94/airscap/releases) ページから `.deb` パッケージをダウンロード：
+Download the `.deb` package from the [Releases](https://github.com/mzyy94/airscap/releases) page:
 
 ```bash
-# 最新リリースをダウンロード
+# Download the latest release
 curl -LO https://github.com/mzyy94/airscap/releases/latest/download/airscap_amd64.deb
 
-# インストール
+# Install
 sudo dpkg -i airscap_amd64.deb
 
-# 設定を編集
+# Edit configuration
 sudo vi /etc/airscap/env
 
-# サービスを起動
+# Start the service
 sudo systemctl enable --now airscap
 ```
 
-deb パッケージにはバイナリ、systemd サービスユニット、デフォルト設定ファイルが含まれます。
+The deb package includes the binary, systemd service unit, and default configuration.
 
-### ソースからビルド
+### From Source
 
-Go 1.25 以上が必要です。
+Requires Go 1.25+.
 
 ```bash
 git clone https://github.com/mzyy94/airscap.git
@@ -101,12 +100,12 @@ CGO_ENABLED=0 go build -mod=vendor -overlay=build/overlay.json -o airscap ./cmd/
 ```
 
 > [!NOTE]
-> CGO が有効な環境（libjpeg / libpng がインストール済み）では、vendor や overlay なしでもビルドできます：
+> If CGO is available (libjpeg / libpng installed), you can build without vendor or overlay:
 > ```bash
 > go build -o airscap ./cmd/airscap/
 > ```
 
-### systemd（手動セットアップ）
+### systemd (manual)
 
 ```bash
 sudo cp airscap /usr/local/bin/
@@ -119,103 +118,103 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now airscap
 ```
 
-## クイックスタート
+## Quick Start
 
 ```bash
-# スキャナを自動検出、パスワードをシリアル番号から自動導出
+# Auto-discover scanner, auto-derive password from serial number
 ./airscap
 
-# パスワードを明示的に指定
+# Or specify password explicitly
 AIRSCAP_PASSWORD=0700 ./airscap
 
-# スキャナの IP を直接指定
+# Specify scanner IP directly
 AIRSCAP_PASSWORD=0700 AIRSCAP_SCANNER_IP=192.168.1.100 ./airscap
 ```
 
-起動すると AirScap は以下を行います：
+Once running, AirScap will:
 
-1. ローカルネットワーク上の ScanSnap を検出（または指定 IP に接続）
-2. スキャナのパスワードでペアリング
-3. ポート 8080 で eSCL サーバーを起動
-4. mDNS 登録でクライアントから自動検出可能に
-5. `http://localhost:8080/ui/` で Web UI を提供
+1. Discover your ScanSnap on the local network (or connect to the specified IP)
+2. Pair using the scanner password
+3. Start an eSCL server on port 8080
+4. Register via mDNS so clients discover it automatically
+5. Serve a Web UI at `http://localhost:8080/ui/`
 
 > [!IMPORTANT]
-> スキャナ本体の Wi-Fi 初期設定（アクセスポイントへの接続）は AirScap では行えません。
-> 事前に ScanSnap のセットアップツールまたは WPS ボタンを使用して、スキャナをネットワークに接続しておいてください。
+> AirScap cannot perform the initial Wi-Fi setup of the scanner (connecting it to an access point).
+> Use the ScanSnap setup tool or the WPS button to connect the scanner to your network beforehand.
 
 ## Web UI
 
-`http://<host>:8080/ui/` で管理画面にアクセスできます。
+Access the built-in management interface at `http://<host>:8080/ui/`.
 
-- **ステータス** &mdash; 接続状態、ADF の用紙有無、エラー状態（紙詰まり・カバーオープン・重送検知）
-- **デバイス情報** &mdash; スキャナ名、シリアル番号、IP、ファームウェアリビジョン
-- **ボタンスキャン設定** &mdash; カラーモード、解像度、用紙サイズ、出力形式、JPEG 画質、両面、白紙スキップ、裏写り軽減
-- **保存先** &mdash; ローカルフォルダ / FTP / Paperless-ngx のボタンスキャン保存先設定
-- **AirScan 設定** &mdash; 用紙サイズ自動検出、裏写り軽減、白黒濃度の AirScan クライアント向けオーバーライド
-- **OCR 設定** &mdash; eSCL / ボタンスキャンそれぞれの OCR 有効・無効切り替え（OCR エンジン有効時のみ表示）
-- **eSCL エンドポイント** &mdash; eSCL クライアント手動設定用の URL
-- **多言語対応** &mdash; 英語 / 日本語切り替え
+- **Status** &mdash; Connection state, ADF paper presence, error states (paper jam, cover open, multi-feed)
+- **Device Info** &mdash; Scanner name, serial, IP, firmware revision
+- **Button Scan Settings** &mdash; Color mode, resolution, paper size, output format, JPEG quality, duplex, blank page removal, bleed-through reduction
+- **Save Destination** &mdash; Configure local folder / FTP / Paperless-ngx for button scans
+- **AirScan Settings** &mdash; Auto paper size detect, bleed-through reduction, B&W density overrides for AirScan clients
+- **OCR Settings** &mdash; Toggle OCR on/off for eSCL and button scans independently (shown when OCR engine is available)
+- **eSCL Endpoint** &mdash; URL for manual eSCL client configuration
+- **i18n** &mdash; English / Japanese toggle
 
-## 設定
+## Configuration
 
-スキャナーの探索や起動などに関する設定は環境変数で行います。
+Scanner discovery and startup settings are configured via environment variables.
 
-| 変数 | デフォルト | 説明 | 注釈 |
+| Variable | Default | Description | Notes |
 |---|---|---|---|
-| `AIRSCAP_PASSWORD` | 自動導出 | スキャナのペアリングパスワード | \* |
-| `AIRSCAP_PASSWORD_FILE` | &mdash; | パスワードファイルのパス | \* |
-| `AIRSCAP_SCANNER_IP` | 自動検出 | スキャナの IP アドレス | |
-| `AIRSCAP_LISTEN_PORT` | `8080` | HTTP リッスンポート | |
-| `AIRSCAP_DEVICE_NAME` | スキャナから取得 | mDNS 表示名 | |
-| `AIRSCAP_LOG_LEVEL` | `info` | ログレベル（`debug` / `info` / `warn` / `error`） | |
-| `AIRSCAP_DATA_DIR` | 永続化しない | 設定永続化ディレクトリ | \*\* |
-| `AIRSCAP_OCR_MODEL_DIR` | &mdash; | OCR モデルディレクトリのパス | \*\*\* |
-| `AIRSCAP_OCR_DEVICE` | `cpu` | OCR 推論デバイス（`cpu` / `cuda`） | |
+| `AIRSCAP_PASSWORD` | auto-derive | Scanner pairing password | \* |
+| `AIRSCAP_PASSWORD_FILE` | &mdash; | Path to password file | \* |
+| `AIRSCAP_SCANNER_IP` | auto-discover | Scanner IP address | |
+| `AIRSCAP_LISTEN_PORT` | `8080` | HTTP listen port | |
+| `AIRSCAP_DEVICE_NAME` | from scanner | mDNS display name | |
+| `AIRSCAP_LOG_LEVEL` | `info` | Log level (`debug` / `info` / `warn` / `error`) | |
+| `AIRSCAP_DATA_DIR` | no persistence | Directory for persistent settings | \*\* |
+| `AIRSCAP_OCR_MODEL_DIR` | &mdash; | Path to OCR model directory | \*\*\* |
+| `AIRSCAP_OCR_DEVICE` | `cpu` | OCR inference device (`cpu` / `cuda`) | |
 
-\* デフォルトパスワードから変更している場合は、設定したパスワードを指定する必要があります。いずれか片方で指定してください。
-\*\* systemdで起動している場合は、未指定でも `STATE_DIRECTORY` に保存され永続化されます。
-\*\*\* 指定すると OCR エンジンが有効になり、PDF 出力時に透明テキストレイヤーを追加できます。ONNX Runtime と ndlocr-lite モデルファイルが必要です。
+\* If you have changed the default password, specify the password you set. Use one or the other.
+\*\* When running under systemd, settings are persisted to `STATE_DIRECTORY` even if unset.
+\*\*\* When set, the OCR engine is enabled and can add transparent text layers to PDF output. Requires ONNX Runtime and ndlocr-lite model files.
 
-テンプレートは [`dist/env.example`](dist/env.example) を参照。
+See [`dist/env.example`](dist/env.example) for a full template.
 
-## 動作確認
+## Verify
 
 ```bash
-# mDNS 登録の確認（macOS）
+# Check mDNS advertisement (macOS)
 dns-sd -B _uscan._tcp
 
-# eSCL ケーパビリティの確認
+# Check eSCL capabilities
 curl -s http://localhost:8080/eSCL/ScannerCapabilities | head -20
 
-# SANE でスキャン
+# Scan via SANE
 scanimage -L
 scanimage --device 'airscan:e0:ScanSnap iX500' --format=jpeg -o scan.jpg
 ```
 
-## OCR ツール
+## OCR Tool
 
-AirScap は [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) を Go で再実装した日本語 OCR エンジンを内蔵しており、ONNX Runtime を用いたレイアウト検出（DEIM）と文字認識（PARSeq）を行います。
+AirScap includes a built-in Japanese OCR engine, a Go reimplementation of [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite), using ONNX Runtime for layout detection (DEIM) and character recognition (PARSeq).
 
-### 統合 OCR
+### Integrated OCR
 
-`AIRSCAP_OCR_MODEL_DIR` を指定して起動すると、OCR エンジンが有効になります。Web UI から eSCL スキャン・ボタンスキャンそれぞれで OCR の有効・無効を切り替えできます。有効にすると、PDF 出力時にスキャン画像を自動認識して透明テキストレイヤーを付加した検索可能 PDF を生成します。
+Set `AIRSCAP_OCR_MODEL_DIR` to enable the OCR engine. You can toggle OCR on/off for eSCL scans and button scans independently from the Web UI. When enabled, PDF output automatically includes a transparent text layer for searchable PDFs.
 
 ```bash
-# OCR 有効で起動
+# Start with OCR enabled
 AIRSCAP_OCR_MODEL_DIR=./ndlocr-lite/src ./airscap
 ```
 
-OCR 処理に失敗した場合はログ出力の上、従来の画像のみ PDF にフォールバックします。
+If OCR processing fails for a page, it falls back to a plain image PDF with a warning log.
 
-### スタンドアロン `ndlocr-pdf` コマンド
+### Standalone `ndlocr-pdf` Command
 
-スキャン画像に日本語 OCR を適用し、テキスト選択・検索が可能な PDF を生成するコマンドラインツールです。
+The bundled `ndlocr-pdf` command applies Japanese OCR to scanned images and generates searchable PDFs with selectable text.
 
-### 必要なもの
+### Prerequisites
 
-- [ONNX Runtime](https://onnxruntime.ai/) 共有ライブラリ（`libonnxruntime.dylib` / `libonnxruntime.so`）
-- ndlocr-lite モデルファイル（サブモジュールとして同梱）
+- [ONNX Runtime](https://onnxruntime.ai/) shared library (`libonnxruntime.dylib` / `libonnxruntime.so`)
+- ndlocr-lite model files (included as a submodule)
 
 ```bash
 # macOS
@@ -224,41 +223,41 @@ brew install onnxruntime
 # Linux (Ubuntu/Debian)
 apt install libonnx-dev
 
-# サブモジュールの取得
+# Fetch submodule
 git submodule update --init
 ```
 
-### ビルドと使い方
+### Build & Usage
 
 ```bash
-# ビルド
+# Build
 go build -o ndlocr-pdf ./cmd/ndlocr-pdf/
 
-# 単一画像 → 検索可能 PDF
+# Single image → searchable PDF
 ./ndlocr-pdf --sourceimg scan.jpg --output output.pdf
 
-# ディレクトリ内の全画像 → 1 つの PDF にまとめる
+# All images in a directory → single PDF
 ./ndlocr-pdf --sourcedir ./scanned/ --output book.pdf
 
-# JSON/TXT も同時出力
+# Also output JSON/TXT
 ./ndlocr-pdf --sourcedir ./scanned/ --output book.pdf --json --txt
 ```
 
-| フラグ | デフォルト | 説明 |
-|--------|-----------|------|
-| `--sourceimg` | | 入力画像ファイル |
-| `--sourcedir` | | 入力画像ディレクトリ |
-| `--output` | （必須） | 出力 PDF パス |
-| `--device` | `cpu` | 推論デバイス（`cpu` / `cuda`） |
-| `--modeldir` | `ndlocr-lite/src` | モデルディレクトリ |
-| `--json` | `false` | 画像ごとに JSON 出力 |
-| `--txt` | `false` | 画像ごとにテキスト出力 |
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--sourceimg` | | Input image file |
+| `--sourcedir` | | Input image directory |
+| `--output` | (required) | Output PDF path |
+| `--device` | `cpu` | Inference device (`cpu` / `cuda`) |
+| `--modeldir` | `ndlocr-lite/src` | Model directory |
+| `--json` | `false` | Output JSON per image |
+| `--txt` | `false` | Output text per image |
 
-対応画像形式: JPEG, PNG, BMP, TIFF, JPEG 2000
+Supported image formats: JPEG, PNG, BMP, TIFF, JPEG 2000
 
-### ライブラリとして使用
+### Library Usage
 
-`ndlocr` パッケージは Go ライブラリとしても利用できます。
+The `ndlocr` package can also be used as a Go library.
 
 ```go
 import "github.com/mzyy94/airscap/ndlocr"
@@ -276,23 +275,22 @@ for _, b := range blocks {
 }
 ```
 
-## プロトコル
+## Protocol
 
-AirScap は **VENS** プロトコルを実装しています。これは富士通/リコーの ScanSnap スキャナが Wi-Fi 通信で使用する独自バイナリプロトコルで、公式アプリケーションのパケットキャプチャを解析して実装しました。
+AirScap implements the **VENS** protocol &mdash; a proprietary binary protocol used by Fujitsu/Ricoh ScanSnap scanners over Wi-Fi. The implementation is based on analysis of packet captures from the official application.
 
-プロトコルの詳細仕様：
-- [protocol.md](protocol.md)（日本語）
-- [protocol.en.md](protocol.en.md)（English）
+Full protocol documentation:
+- [protocol.en.md](protocol.en.md) (English)
 
-## ライセンス
+## License
 
 [MIT](LICENSE)
 
-### サードパーティライセンス
+### Third-party Licenses
 
-本ソフトウェアは以下のオープンソースライブラリを使用しています：
+This software uses the following open-source libraries:
 
-| ライブラリ | ライセンス |
+| Library | License |
 |---|---|
 | [go-mfp](https://github.com/OpenPrinting/go-mfp) | BSD 2-Clause |
 | [go-pdf/fpdf](https://codeberg.org/go-pdf/fpdf) | MIT |
@@ -301,7 +299,7 @@ AirScap は **VENS** プロトコルを実装しています。これは富士�
 | [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) | BSD 3-Clause |
 | [onnxruntime-purego](https://github.com/shota3506/onnxruntime-purego) | Apache 2.0 |
 | [yaml.v3](https://github.com/go-yaml/yaml) | MIT / Apache 2.0 |
-| [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP)（メトリクスのみ埋め込み） | OFL 1.1 |
+| [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP) (metrics-only embed) | OFL 1.1 |
 | [Alpine.js](https://alpinejs.dev/) | MIT |
 | [Bulma](https://bulma.io/) | MIT |
 | [Feather Icons](https://feathericons.com/) | MIT |
