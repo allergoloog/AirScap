@@ -302,3 +302,5 @@ Kandidaten voor -7, het eerst te testen bovenaan:
 - Na enkele minuten `RESERVE`-pogingen (elke 5 s, steeds -7) antwoordt de iX1500 niet meer op zoekverzoeken (UDP 52217). Het scherm blijft aan, met wifi verbonden. Pas na uit- en aanzetten antwoordt hij weer. AirScap probeert bij een ssNR-scanner daarom na een weigering niet meer automatisch opnieuw.
 - Proef B2 (token = MAC) is nog niet echt getest: tijdens die poging hing de scanner al.
 - Een `RESERVE` met `VENS`-magic en versie `0x0004` (eerste poging van een vers gestart proces) wordt door de iX1500 niet beantwoord: hij sluit de verbinding (EOF). Eerder, met `ssNR` en `0x0004`, kwam -5.
+- **Proef B2** (`RESERVE` met `ssNR`, versie `0x0100`, modus 0, host-ID, token = MAC van de NAS + `0000`, één poging na uit/aan): weer status **-7**. Het token is dus niet de oorzaak.
+- Volgende stap: de echte `RESERVE` van ScanSnap Home opnemen bij een scan via het aanraakscherm (alleen meekijken), en die veld voor veld vergelijken met die van AirScap.
