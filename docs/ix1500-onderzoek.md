@@ -297,3 +297,8 @@ Kandidaten voor -7, het eerst te testen bovenaan:
 3. Reserveringsmodus 0 past niet (2–5 proberen, één per keer).
 4. Tijdzonewaarde op offset 116 (ScanSnap Home vult de werkelijke tijdzoneafwijking in; `0xFFFF8170` is die van Japan). Onwaarschijnlijk, de iX500 accepteert het.
 
+
+**Aanvulling 30 november, later op de avond:**
+- Na enkele minuten `RESERVE`-pogingen (elke 5 s, steeds -7) antwoordt de iX1500 niet meer op zoekverzoeken (UDP 52217). Het scherm blijft aan, met wifi verbonden. Pas na uit- en aanzetten antwoordt hij weer. AirScap probeert bij een ssNR-scanner daarom na een weigering niet meer automatisch opnieuw.
+- Proef B2 (token = MAC) is nog niet echt getest: tijdens die poging hing de scanner al.
+- Een `RESERVE` met `VENS`-magic en versie `0x0004` (eerste poging van een vers gestart proces) wordt door de iX1500 niet beantwoord: hij sluit de verbinding (EOF). Eerder, met `ssNR` en `0x0004`, kwam -5.
