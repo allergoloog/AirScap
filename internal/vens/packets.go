@@ -308,24 +308,18 @@ func MarshalReserveRequest(token [8]byte, clientIP string, notifyPort uint16, id
 	p.putU16(32, ifVersion)
 	p[34] = 0x05
 	p.putU32(36, mode)
-	p.putU32(40, 0x00000001)
+	sendPassword := !(ssnr && ssnrReserveNoPassword())
+	if sendPassword {
+		p.putU32(40, 0x00000001)
+	}
 	ip := ipToBytes(clientIP)
 	p.putBytes(44, ip[:])
 	p.putU16(50, notifyPort)
 
 	// Identity string at offset 52 (max 48 bytes = SIZE_OF_PSW_BYTES in APK)
-	idStr := identity
-	if idStr == "" {
-		parsed := net.ParseIP(clientIP).To4()
-		if parsed != nil {
-			idStr = fmt.Sprintf("%d%d%d%d", parsed[0], parsed[1], parsed[2], parsed[3])
-		}
+	if sendPassword {
+		putIdentity(p, identity, clientIP)
 	}
-	idBytes := []byte(idStr)
-	if len(idBytes) > 48 {
-		idBytes = idBytes[:48]
-	}
-	p.putBytes(52, idBytes)
 
 	// Timestamp at offset 100
 	p.putU16(100, uint16(ts.Year()))
@@ -341,6 +335,22 @@ func MarshalReserveRequest(token [8]byte, clientIP string, notifyPort uint16, id
 	// Client type constant
 	p.putU32(116, 0xFFFF8170)
 	return p
+}
+
+// putIdentity writes the password identity at offset 52 (max 48 bytes).
+func putIdentity(p packet, identity, clientIP string) {
+	idStr := identity
+	if idStr == "" {
+		parsed := net.ParseIP(clientIP).To4()
+		if parsed != nil {
+			idStr = fmt.Sprintf("%d%d%d%d", parsed[0], parsed[1], parsed[2], parsed[3])
+		}
+	}
+	idBytes := []byte(idStr)
+	if len(idBytes) > 48 {
+		idBytes = idBytes[:48]
+	}
+	p.putBytes(52, idBytes)
 }
 
 // MarshalGetWifiStatusRequest builds a 32-byte WiFi status request.

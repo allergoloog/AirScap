@@ -22,9 +22,10 @@ const (
 
 var ssnrReserve struct {
 	sync.RWMutex
-	hostID  [8]byte
-	mode    uint32
-	modeSet bool
+	hostID     [8]byte
+	mode       uint32
+	modeSet    bool
+	noPassword bool
 }
 
 // ParseHostID parses the 8-byte host ID as ScanSnap Home stores it:
@@ -60,6 +61,21 @@ func SetReserveMode(mode uint32) {
 	ssnrReserve.Unlock()
 }
 
+// SetReserveNoPassword makes RESERVE to ssNR scanners say that no password
+// is set: flag 0 at offset 40 and no identity at offset 52. ScanSnap Home
+// does this for an iX1500 without a Wi-Fi password.
+func SetReserveNoPassword(v bool) {
+	ssnrReserve.Lock()
+	ssnrReserve.noPassword = v
+	ssnrReserve.Unlock()
+}
+
+func ssnrReserveNoPassword() bool {
+	ssnrReserve.RLock()
+	defer ssnrReserve.RUnlock()
+	return ssnrReserve.noPassword
+}
+
 func ssnrReserveSettings() (hostID [8]byte, mode uint32) {
 	ssnrReserve.RLock()
 	defer ssnrReserve.RUnlock()
@@ -75,5 +91,6 @@ func resetSSNRReserve() {
 	ssnrReserve.hostID = [8]byte{}
 	ssnrReserve.mode = 0
 	ssnrReserve.modeSet = false
+	ssnrReserve.noPassword = false
 	ssnrReserve.Unlock()
 }

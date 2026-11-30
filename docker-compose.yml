@@ -27,6 +27,9 @@ services:
       # reserve mode. Ignored for the iX500. See docs/ix1500-onderzoek.md.
       AIRSCAP_HOST_ID: ${HOST_ID:-}
       AIRSCAP_RESERVE_MODE: ${RESERVE_MODE:-}
+      # "off": RESERVE says no password is set, as ScanSnap Home does for an
+      # iX1500 without a Wi-Fi password (experimental, iX1500 only).
+      AIRSCAP_RESERVE_PASSWORD: ${RESERVE_PASSWORD:-}
       # "mac": session token = MAC address of the NAS (experimental, iX1500).
       AIRSCAP_TOKEN: ${TOKEN_MODE:-}
       TZ: ${TZ:-Europe/Amsterdam}
