@@ -126,6 +126,7 @@ func (s *Scanner) Connect(ctx context.Context) error {
 		s.mu.Lock()
 		s.heartbeat = nil
 		s.mu.Unlock()
+		s.blockRetryIfSSNR("RESERVE failed: " + err.Error())
 		return fmt.Errorf("configure: %w", err)
 	}
 	if !accepted {
@@ -133,14 +134,7 @@ func (s *Scanner) Connect(ctx context.Context) error {
 		s.mu.Lock()
 		s.heartbeat = nil
 		s.mu.Unlock()
-		if vens.ProtocolMagic() == vens.MagicSSNR {
-			// The iX1500 stops answering discovery after a series of rejected
-			// RESERVE requests and only recovers after a power cycle. Try once.
-			s.mu.Lock()
-			s.pairingBlocked = true
-			s.mu.Unlock()
-			slog.Warn("iX1500 rejected pairing; not retrying automatically, restart AirScap to try again")
-		}
+		s.blockRetryIfSSNR("RESERVE rejected")
 		return ErrPairingRejected
 	}
 
@@ -317,6 +311,19 @@ func (s *Scanner) healthCheck() {
 	s.mu.Lock()
 	s.wifiState = state
 	s.mu.Unlock()
+}
+
+// blockRetryIfSSNR stops automatic reconnects for ssNR scanners (iX1500).
+// The iX1500 stops answering discovery after a series of failed RESERVE
+// requests and only recovers after a power cycle, so it gets one attempt.
+func (s *Scanner) blockRetryIfSSNR(reason string) {
+	if vens.ProtocolMagic() != vens.MagicSSNR {
+		return
+	}
+	s.mu.Lock()
+	s.pairingBlocked = true
+	s.mu.Unlock()
+	slog.Warn("iX1500: not retrying automatically, restart AirScap to try again", "reason", reason)
 }
 
 func (s *Scanner) tryReconnect(ctx context.Context) {
