@@ -75,6 +75,11 @@ func main() {
 		slog.Info("RESERVE without password for ssNR scanners")
 	}
 
+	if strings.EqualFold(os.Getenv("AIRSCAP_RESERVE_RELEASE"), "on") {
+		scanner.ReleaseBeforeReserve = true
+		slog.Info("RELEASE before RESERVE for ssNR scanners")
+	}
+
 	if strings.EqualFold(os.Getenv("AIRSCAP_TOKEN"), "mac") {
 		scanner.TokenFromMAC = true
 		slog.Info("session token from MAC address")

@@ -30,6 +30,9 @@ services:
       # "off": RESERVE says no password is set, as ScanSnap Home does for an
       # iX1500 without a Wi-Fi password (experimental, iX1500 only).
       AIRSCAP_RESERVE_PASSWORD: ${RESERVE_PASSWORD:-}
+      # "on": send RELEASE (session registration) right before RESERVE, as
+      # ScanSnap Home does (experimental, iX1500 only).
+      AIRSCAP_RESERVE_RELEASE: ${RESERVE_RELEASE:-}
       # "mac": session token = MAC address of the NAS (experimental, iX1500).
       AIRSCAP_TOKEN: ${TOKEN_MODE:-}
       TZ: ${TZ:-Europe/Amsterdam}

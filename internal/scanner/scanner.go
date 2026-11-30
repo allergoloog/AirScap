@@ -45,6 +45,11 @@ var ErrPairingRejected = errors.New("pairing rejected by scanner")
 // bytes. Experimental (iX1500); set from AIRSCAP_TOKEN=mac.
 var TokenFromMAC bool
 
+// ReleaseBeforeReserve sends RELEASE with action 1 (session registration)
+// right before RESERVE, as ScanSnap Home does. Only for ssNR scanners
+// (iX1500); the iX500 path is unchanged. Experimental (test C2).
+var ReleaseBeforeReserve bool
+
 // New creates a Scanner targeting the given host with a pre-computed identity.
 func New(host string, dataPort, controlPort uint16, identity string) *Scanner {
 	var token [8]byte
@@ -116,6 +121,18 @@ func (s *Scanner) Connect(ctx context.Context) error {
 	s.heartbeat = hb
 	s.mu.Unlock()
 	time.Sleep(300 * time.Millisecond)
+
+	// Step 2b (ssNR only, optional): RELEASE action 1 before RESERVE
+	if ReleaseBeforeReserve && info.Format == string(vens.MagicSSNR[:]) {
+		if err := s.control.Register(s.token); err != nil {
+			hb.Stop()
+			s.mu.Lock()
+			s.heartbeat = nil
+			s.mu.Unlock()
+			s.blockRetryIfSSNR("RELEASE failed: " + err.Error())
+			return fmt.Errorf("release: %w", err)
+		}
+	}
 
 	// Step 3: Configure session
 	slog.Debug("configuring session...")

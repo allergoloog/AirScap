@@ -103,6 +103,9 @@ func (s *ControlSession) Register(token [8]byte) error {
 		return fmt.Errorf("register recv: %w", err)
 	}
 	slog.Debug("registration response", "bytes", len(ack), "hex", hex.EncodeToString(ack))
+	if status := int32(binary.BigEndian.Uint32(ack[8:12])); status != 0 {
+		return fmt.Errorf("register rejected: status %d", status)
+	}
 	return nil
 }
 
