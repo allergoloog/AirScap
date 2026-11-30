@@ -43,6 +43,7 @@ func NewHandler(sc *scanner.Scanner, adapter *scanner.ESCLAdapter, listenPort in
 	mux.HandleFunc("PUT /api/settings", h.handlePutSettings)
 	mux.HandleFunc("GET /api/scan/status", h.handleScanStatus)
 	mux.HandleFunc("POST /api/scan/preview", h.handleScanPreview)
+	mux.HandleFunc("POST /api/paperless/test", h.handlePaperlessTest)
 	mux.Handle("GET /", http.FileServer(http.FS(staticContent)))
 	return mux
 }
