@@ -120,7 +120,7 @@
       <small x-cloak x-show="status?.version" x-text="status?.version"></small>
     </div>
     <div class="seg" role="group" :aria-label="t('language')">
-      <template x-for="l in ['nl','en','ja']" :key="l">
+      <template x-for="l in ['nl','en']" :key="l">
         <button type="button" :aria-pressed="String(lang === l)" @click="lang = l" x-text="l.toUpperCase()"></button>
       </template>
     </div>
@@ -397,9 +397,9 @@
       tick: 0,
       copied: false,
       lang: (() => {
-        try { const s = localStorage.getItem('lang'); if (s) return s; } catch (e) {}
+        try { const s = localStorage.getItem('lang'); if (s === 'nl' || s === 'en') return s; } catch (e) {}
         const n = (navigator.language || 'en').toLowerCase();
-        return n.startsWith('nl') ? 'nl' : n.startsWith('ja') ? 'ja' : 'en';
+        return n.startsWith('nl') ? 'nl' : 'en';
       })(),
       scanConfig: { colorMode: 'auto', resolution: '0', duplex: false, format: 'application/pdf', blankPageRemoval: true, bleedThrough: false, bwDensity: 0, compression: 3, paperSize: 'auto', saveType: 'none', savePath: '', ftpHost: '', ftpUser: '', ftpPassword: '', paperlessUrl: '', paperlessToken: '', airscanForcePaperAuto: false, airscanBleedThrough: false, airscanBwDensity: 0, ocrForButtonScan: false, ocrForAirscan: false },
       scanJob: { scanning: false, lastError: '', lastScan: '', pages: 0, filePath: '' },
