@@ -21,6 +21,7 @@ import (
 
 	"github.com/mzyy94/airscap/internal/config"
 	"github.com/mzyy94/airscap/internal/scanner"
+	"github.com/mzyy94/airscap/internal/ssnr"
 	"github.com/mzyy94/airscap/internal/vens"
 	"github.com/mzyy94/airscap/internal/webui"
 	"github.com/mzyy94/airscap/ndlocr"
@@ -50,31 +51,6 @@ func main() {
 		}
 		password = strings.TrimSpace(string(data))
 	}
-	// iX1500 (ssNR) reserve settings; ignored for VENS scanners such as the iX500.
-	if v := os.Getenv("AIRSCAP_HOST_ID"); v != "" {
-		id, err := vens.ParseHostID(v)
-		if err != nil {
-			slog.Error("invalid AIRSCAP_HOST_ID", "err", err)
-			os.Exit(1)
-		}
-		vens.SetHostID(id)
-		slog.Info("host ID set for ssNR scanners")
-	}
-	if v := os.Getenv("AIRSCAP_RESERVE_MODE"); v != "" {
-		n, err := strconv.ParseUint(v, 0, 32)
-		if err != nil {
-			slog.Error("invalid AIRSCAP_RESERVE_MODE", "err", err)
-			os.Exit(1)
-		}
-		vens.SetReserveMode(uint32(n))
-		slog.Info("reserve mode set for ssNR scanners", "mode", n)
-	}
-
-	if strings.EqualFold(os.Getenv("AIRSCAP_TOKEN"), "mac") {
-		scanner.TokenFromMAC = true
-		slog.Info("session token from MAC address")
-	}
-
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
@@ -109,6 +85,12 @@ func main() {
 
 	// Create and connect scanner
 	sc := scanner.New(scannerIP, vens.DefaultDataPort, vens.DefaultControlPort, identity)
+	if id, err := ssnrIdentity(scannerIP, dataDir); err != nil {
+		slog.Error("invalid iX1500 identity settings", "err", err)
+		os.Exit(1)
+	} else {
+		sc.UseSSNRIdentity(id)
+	}
 	if err := sc.Connect(ctx); err != nil {
 		slog.Warn("initial scanner connection failed, will retry in background", "err", err)
 	}
@@ -454,4 +436,40 @@ func logMiddleware(next http.Handler) http.Handler {
 			"duration", time.Since(start).Round(time.Millisecond),
 		)
 	})
+}
+
+// ssnrIdentity returns the host identity for an iX1500 (ssNR protocol).
+// With AIRSCAP_HOST_ID and AIRSCAP_USER_ID, AirScap uses an existing user
+// from the scanner, such as the ScanSnap Home user (registry values
+// SingleModeID and UserID under HKCU\Software\PFU\ScanSnap Home). Without
+// them it keeps its own identity in the data directory; that identity only
+// works after it has been added to the scanner as a user.
+func ssnrIdentity(scannerIP, dataDir string) (ssnr.Identity, error) {
+	var mac [6]byte
+	if ip, err := ssnr.LocalIPFor(scannerIP); err == nil {
+		if m, err := ssnr.LocalMAC(ip); err == nil {
+			mac = m
+		}
+	}
+	hostID, userID := os.Getenv("AIRSCAP_HOST_ID"), os.Getenv("AIRSCAP_USER_ID")
+	if hostID != "" || userID != "" {
+		hid, err := ssnr.ParseHostID(hostID)
+		if err != nil {
+			return ssnr.Identity{}, fmt.Errorf("AIRSCAP_HOST_ID: %w", err)
+		}
+		uid, err := ssnr.ParseUserID(userID)
+		if err != nil {
+			return ssnr.Identity{}, fmt.Errorf("AIRSCAP_USER_ID: %w", err)
+		}
+		if mac == ([6]byte{}) {
+			mac = [6]byte{0x02, 0, 0, 0, 0, 1}
+		}
+		slog.Info("iX1500: using the configured existing scanner user")
+		return ssnr.Identity{Name: "AirScap", HostID: hid, UserID: uid, MAC: mac, HostPort: ssnr.DefaultHostPort}, nil
+	}
+	dir := dataDir
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	return ssnr.LoadOrCreateIdentity(dir+"/ssnr-identity.json", "AirScap", mac)
 }

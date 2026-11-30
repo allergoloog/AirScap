@@ -1,0 +1,313 @@
+package ssnr
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"errors"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"net"
+	"sync"
+	"testing"
+	"time"
+)
+
+func errorsIs(err, target error) bool { return errors.Is(err, target) }
+
+func serverFrame(status uint32, body []byte) []byte {
+	f := make([]byte, serverHeaderLen+len(body))
+	binary.BigEndian.PutUint32(f, uint32(len(f)))
+	copy(f[4:], Magic)
+	binary.BigEndian.PutUint32(f[12:], status)
+	copy(f[16:], body)
+	return f
+}
+
+// serverJSON builds a 0x41 reply carrying JSON.
+func serverJSON(sub uint16, js []byte) []byte {
+	rest := make([]byte, 16+len(js))
+	binary.BigEndian.PutUint16(rest, sub)
+	binary.LittleEndian.PutUint32(rest[12:], uint32(len(js)))
+	copy(rest[16:], js)
+	body := make([]byte, 4+len(rest))
+	binary.BigEndian.PutUint32(body, uint32(len(rest)))
+	copy(body[4:], rest)
+	return serverFrame(0, body)
+}
+
+// fakeScanner serves the control and scan channels on loopback.
+type fakeScanner struct {
+	t          *testing.T
+	ctl, data  net.Listener
+	hostID     [8]byte
+	regStatus  uint32
+	jpeg       []byte
+	mu         sync.Mutex
+	commands   []string
+	selectedID string
+	sheets     int
+}
+
+func newFake(t *testing.T, hostID [8]byte) *fakeScanner {
+	f := &fakeScanner{t: t, hostID: hostID, sheets: 1}
+	var err error
+	if f.ctl, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	if f.data, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 8, 4))
+	img.Set(0, 0, color.RGBA{255, 0, 0, 255})
+	var b bytes.Buffer
+	jpeg.Encode(&b, img, nil)
+	f.jpeg = b.Bytes()
+	go f.serve(f.ctl, f.handleCtl)
+	go f.serve(f.data, f.handleData)
+	t.Cleanup(func() { f.ctl.Close(); f.data.Close() })
+	return f
+}
+
+func (f *fakeScanner) log(s string) {
+	f.mu.Lock()
+	f.commands = append(f.commands, s)
+	f.mu.Unlock()
+}
+
+func (f *fakeScanner) serve(l net.Listener, h func(net.Conn)) {
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			defer c.Close()
+			c.Write(serverFrame(0, nil))
+			h(c)
+		}()
+	}
+}
+
+func readClient(c net.Conn) ([]byte, error) {
+	head := make([]byte, 4)
+	if _, err := readFull(c, head); err != nil {
+		return nil, err
+	}
+	f := make([]byte, binary.BigEndian.Uint32(head))
+	copy(f, head)
+	_, err := readFull(c, f[4:])
+	return f, err
+}
+
+func readFull(c net.Conn, b []byte) (int, error) {
+	n := 0
+	for n < len(b) {
+		m, err := c.Read(b[n:])
+		n += m
+		if err != nil {
+			return n, err
+		}
+	}
+	return n, nil
+}
+
+func (f *fakeScanner) handleCtl(c net.Conn) {
+	req, err := readClient(c)
+	if err != nil {
+		return
+	}
+	cmd := binary.BigEndian.Uint32(req[8:])
+	switch cmd {
+	case CmdDeviceName:
+		f.log("0x13")
+		body := make([]byte, 64)
+		copy(body, "iX1500-TEST")
+		c.Write(serverFrame(0, body))
+	case CmdRegister:
+		f.log("0x11")
+		r := serverFrame(0, []byte{0x01, 0, 0, 0})
+		binary.BigEndian.PutUint32(r[8:], f.regStatus)
+		r[12] = 0
+		c.Write(r)
+	case CmdJSON:
+		sub := binary.BigEndian.Uint16(req[36:])
+		switch sub {
+		case SubGetUsers:
+			f.log("users")
+			js := `{"conn_user":{"select":{"id":"` + hexID(f.hostID) + `","kind":1},"users":[{"host_id":"` + hexID(f.hostID) + `","name":"PC"}]},"profiles":[{"prof_id":"P1","prof_name":"Scan","user_id":"00000000000000000000000000000001"}],"version":3}`
+			c.Write(serverJSON(sub, []byte(js)))
+		default:
+			if sub == SubAnnounce {
+				f.log("announce")
+			}
+			if sub == SubSelectProfile {
+				f.log("select")
+				f.mu.Lock()
+				f.selectedID = string(req[52:])
+				f.mu.Unlock()
+			}
+			body := make([]byte, 20)
+			binary.BigEndian.PutUint32(body, 0x10)
+			binary.BigEndian.PutUint16(body[4:], sub)
+			c.Write(serverFrame(0, body))
+		}
+	}
+}
+
+func hexID(b [8]byte) string { return Identity{HostID: b}.HostIDHex() }
+
+func (f *fakeScanner) handleData(c net.Conn) {
+	var sense []byte
+	fed := 0
+	for {
+		req, err := readClient(c)
+		if err != nil {
+			return
+		}
+		cdb := req[48:64]
+		inLen := int(binary.BigEndian.Uint32(req[36:]))
+		status, data := uint32(0), make([]byte, inLen)
+		switch cdb[0] {
+		case 0x12, 0xe7:
+		case 0xc2:
+			copy(data[32:], f.hostID[:])
+		case 0x03:
+			copy(data, sense)
+			sense = nil
+		case 0xd5, 0xd8, 0xe9, 0xd4, 0xd6:
+			f.log(hexByte(cdb[0]))
+		case 0xe0:
+			f.log("e0")
+			if fed >= f.sheets {
+				status, sense = CheckCondition, noPaperSense()
+			}
+			fed++
+		case 0x28:
+			if cdb[2] == 0x80 {
+				data = make([]byte, 0x20)
+				binary.BigEndian.PutUint32(data, 8)
+				break
+			}
+			data = append([]byte{cdb[10], cdb[11]}, f.jpeg...)
+			status, sense = CheckCondition, eomSense()
+		}
+		c.Write(serverFrame(status, append(make([]byte, 24), data...)))
+	}
+}
+
+func hexByte(b byte) string {
+	return string("0123456789abcdef"[b>>4]) + string("0123456789abcdef"[b&15])
+}
+
+func noPaperSense() []byte {
+	s := make([]byte, 18)
+	s[2], s[12], s[13] = 3, 0x80, 0x03
+	return s
+}
+
+func eomSense() []byte {
+	s := make([]byte, 18)
+	s[2] = 0x40
+	return s
+}
+
+func fakeControl(f *fakeScanner, id Identity) *Control {
+	return &Control{
+		IP: "127.0.0.1", Port: f.ctl.Addr().(*net.TCPAddr).Port,
+		DataPort: f.data.Addr().(*net.TCPAddr).Port, Ident: id, Timeout: 2 * time.Second,
+	}
+}
+
+func TestSessionAndScanAgainstFake(t *testing.T) {
+	id := testIdentity(t)
+	f := newFake(t, id.HostID)
+	d := &Device{ctl: fakeControl(f, id)}
+	if err := d.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if !d.Online() {
+		t.Fatal("not online after connect")
+	}
+	var sheets []Sheet
+	err := d.Scan(Settings{Color: true, DPI: 300, Duplex: true}, func(s Sheet) error {
+		sheets = append(sheets, s)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sheets) != 1 || !bytes.Equal(sheets[0].Front, f.jpeg) || !bytes.Equal(sheets[0].Back, f.jpeg) || sheets[0].Info.Width != 8 {
+		t.Fatalf("sheets: %d", len(sheets))
+	}
+	f.mu.Lock()
+	got := f.commands
+	sel := f.selectedID
+	f.mu.Unlock()
+	want := []string{"0x13", "users", "announce", "0x11", "users", "select", "d5", "d8", "e9", "d4", "e0", "e0", "d6"}
+	if len(got) != len(want) {
+		t.Fatalf("commands %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("commands %v, want %v", got, want)
+		}
+	}
+	if !bytes.Contains([]byte(sel), []byte(`"prof_id" : "P1"`)) {
+		t.Errorf("select payload %q", sel)
+	}
+	if !d.Online() {
+		t.Error("not online after scan (C2 polling not resumed)")
+	}
+}
+
+func TestNotSelectedIsReported(t *testing.T) {
+	id := testIdentity(t)
+	f := newFake(t, id.HostID)
+	f.regStatus = StatusNotSelected
+	d := &Device{ctl: fakeControl(f, id)}
+	err := d.Connect(context.Background())
+	if !errors.Is(err, ErrNotSelected) {
+		t.Fatalf("err = %v", err)
+	}
+	if d.Online() {
+		t.Error("online after rejection")
+	}
+}
+
+func TestEmptyFeeder(t *testing.T) {
+	id := testIdentity(t)
+	f := newFake(t, id.HostID)
+	f.sheets = 0
+	d := &Device{ctl: fakeControl(f, id)}
+	if err := d.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.Scan(Settings{DPI: 150}, func(Sheet) error { return nil }); !errors.Is(err, ErrNoPaper) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestRotate180(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	for y := 0; y < 8; y++ {
+		for x := 0; x < 16; x++ {
+			img.Set(x, y, color.RGBA{255, 255, 255, 255})
+		}
+	}
+	var b bytes.Buffer
+	jpeg.Encode(&b, img, &jpeg.Options{Quality: 100})
+	out, err := Rotate180JPEG(b.Bytes(), 95)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _ := jpeg.Decode(bytes.NewReader(out))
+	top, _, _, _ := r.At(8, 2).RGBA()
+	bottom, _, _, _ := r.At(8, 13).RGBA()
+	if top > 0x4000 || bottom < 0xc000 {
+		t.Errorf("not rotated: top %x bottom %x", top, bottom)
+	}
+}

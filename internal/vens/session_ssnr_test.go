@@ -11,7 +11,7 @@ import (
 // The RESERVE request must use the magic announced in the welcome packet of
 // the same connection, also on the very first connection.
 func TestConfigureUsesMagicFromWelcome(t *testing.T) {
-	t.Cleanup(func() { setProtocolMagic(Magic); resetSSNRReserve() })
+	t.Cleanup(func() { setProtocolMagic(Magic) })
 	setProtocolMagic(Magic)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -48,8 +48,5 @@ func TestConfigureUsesMagicFromWelcome(t *testing.T) {
 	req := <-got
 	if string(req[4:8]) != "ssNR" {
 		t.Errorf("request magic = %q, want ssNR", req[4:8])
-	}
-	if v := binary.BigEndian.Uint16(req[32:34]); v != 0x0100 {
-		t.Errorf("interface version = %04x, want 0100", v)
 	}
 }
