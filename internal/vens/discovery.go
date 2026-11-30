@@ -141,6 +141,8 @@ func FindScanner(ctx context.Context, opts DiscoveryOptions) (*DeviceInfo, error
 			"ip", info.DeviceIP,
 			"data_port", info.DataPort,
 			"control_port", info.ControlPort,
+			"format", info.Format,
+			"paired", info.Paired,
 		)
 		return info, nil
 	}

@@ -111,6 +111,7 @@ type DataDeviceInfo struct {
 
 // DeviceInfo holds information about a discovered scanner.
 type DeviceInfo struct {
+	Format      string // magic of the discovery reply: "VENS" (iX500) or "ssNR" (iX1500)
 	DeviceIP    string
 	DataPort    uint16
 	ControlPort uint16
