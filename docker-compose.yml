@@ -23,6 +23,10 @@ services:
       AIRSCAP_LISTEN_PORT: ${LISTEN_PORT:-8080}
       AIRSCAP_LOG_LEVEL: ${LOG_LEVEL:-info}
       AIRSCAP_DATA_DIR: /data
+      # iX1500 (experimental): 8-byte host ID as 16 hex characters, and the
+      # reserve mode. Ignored for the iX500. See docs/ix1500-onderzoek.md.
+      AIRSCAP_HOST_ID: ${HOST_ID:-}
+      AIRSCAP_RESERVE_MODE: ${RESERVE_MODE:-}
       TZ: ${TZ:-Europe/Amsterdam}
     volumes:
       # Settings made in the web UI are kept here.
