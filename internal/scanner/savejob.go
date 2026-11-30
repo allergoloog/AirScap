@@ -169,6 +169,134 @@ func generatePDFData(pages []vens.Page, dpi int, isBW bool, engine *ndlocr.Engin
 	return GeneratePDF(pages, dpi, isBW)
 }
 
+// FallbackDir is where button scans are kept when delivery to FTP or
+// Paperless-ngx fails, so the scanned paper is not lost. Files go into an
+// "unsent" subdirectory. Empty disables the fallback.
+var FallbackDir string
+
+// outputFile is one file produced from a scan, ready to be delivered.
+type outputFile struct {
+	Name string
+	Data []byte
+}
+
+// buildOutputs turns scanned pages into the files to deliver: a single PDF,
+// or one image file per page (JPEG, or TIFF for black-and-white).
+func buildOutputs(pages []vens.Page, cfg vens.ScanConfig, format string, ocrEngine *ndlocr.Engine, now time.Time) ([]outputFile, error) {
+	timestamp := now.Format("20060102_150405")
+	dpi := vens.QualityDPI[cfg.Quality]
+	if dpi == 0 {
+		dpi = 300
+	}
+	isBW := cfg.ColorMode == vens.ColorBW
+
+	if format == "application/pdf" {
+		data, err := generatePDFData(pages, dpi, isBW, ocrEngine)
+		if err != nil {
+			return nil, fmt.Errorf("generate PDF: %w", err)
+		}
+		return []outputFile{{Name: fmt.Sprintf("scan_%s.pdf", timestamp), Data: data}}, nil
+	}
+
+	// Individual image files: extension matches actual data format
+	ext := "jpg"
+	if isBW {
+		ext = "tiff"
+	}
+	files := make([]outputFile, len(pages))
+	for i, p := range pages {
+		files[i] = outputFile{Name: fmt.Sprintf("scan_%s_%03d.%s", timestamp, i+1, ext), Data: p.JPEG}
+	}
+	return files, nil
+}
+
+// writeFileAtomic writes data to dir/name through a hidden temporary file
+// and a rename, so programs watching dir (such as the Paperless-ngx consumer)
+// never see a partially written file. Paperless ignores dot-files by default.
+func writeFileAtomic(dir, name string, data []byte) (string, error) {
+	final := filepath.Join(dir, name)
+	tmp, err := os.CreateTemp(dir, "."+name+".*.part")
+	if err != nil {
+		return "", err
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return "", err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return "", err
+	}
+	if err := os.Chmod(tmpName, 0644); err != nil {
+		os.Remove(tmpName)
+		return "", err
+	}
+	if err := os.Rename(tmpName, final); err != nil {
+		os.Remove(tmpName)
+		return "", err
+	}
+	return final, nil
+}
+
+// keepUnsent stores files that could not be delivered in FallbackDir/unsent
+// and returns an error that says where they are.
+func keepUnsent(files []outputFile, deliveryErr error) error {
+	if FallbackDir == "" {
+		return deliveryErr
+	}
+	dir := filepath.Join(FallbackDir, "unsent")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		slog.Error("could not create fallback directory", "dir", dir, "err", err)
+		return deliveryErr
+	}
+	for _, f := range files {
+		if _, err := writeFileAtomic(dir, f.Name, f.Data); err != nil {
+			slog.Error("could not keep unsent scan", "file", f.Name, "err", err)
+			return deliveryErr
+		}
+	}
+	slog.Warn("delivery failed, scan kept locally", "dir", dir, "files", len(files))
+	return fmt.Errorf("%w (scan kept in %s)", deliveryErr, dir)
+}
+
+// scannedJob is the result of scanning for a button job.
+type scannedJob struct {
+	Pages   int          // number of pages scanned
+	Files   []outputFile // files to deliver
+	ScanErr error        // set if the scan stopped partway; Files hold the pages scanned so far
+}
+
+// scanForJob runs the scan for a button job and builds the output files.
+func scanForJob(sc *Scanner, cfg vens.ScanConfig, format string, ocrEngine *ndlocr.Engine) (scannedJob, error) {
+	pages, scanErr := scanWithPartial(sc, cfg)
+	if len(pages) == 0 {
+		if scanErr != nil {
+			return scannedJob{}, fmt.Errorf("scan: %w", scanErr)
+		}
+		return scannedJob{}, fmt.Errorf("scan returned no pages")
+	}
+	files, err := buildOutputs(pages, cfg, format, ocrEngine, time.Now())
+	if err != nil {
+		return scannedJob{Pages: len(pages)}, err
+	}
+	return scannedJob{Pages: len(pages), Files: files, ScanErr: scanErr}, nil
+}
+
+// done reports the job result, mentioning a partial scan if there was one.
+func (j scannedJob) done() (int, error) {
+	if j.ScanErr != nil {
+		return j.Pages, fmt.Errorf("scan: %w", j.ScanErr)
+	}
+	return j.Pages, nil
+}
+
 // RunSaveJob executes a scan and saves the result to the filesystem.
 // ocrEngine may be nil to disable OCR.
 func RunSaveJob(sc *Scanner, cfg vens.ScanConfig, format string, savePath string, ocrEngine *ndlocr.Engine) (int, error) {
@@ -177,51 +305,18 @@ func RunSaveJob(sc *Scanner, cfg vens.ScanConfig, format string, savePath string
 	}
 
 	slog.Info("button scan starting", "format", format, "savePath", savePath)
-	pages, scanErr := scanWithPartial(sc, cfg)
-	if len(pages) == 0 {
-		if scanErr != nil {
-			return 0, fmt.Errorf("scan: %w", scanErr)
-		}
-		return 0, fmt.Errorf("scan returned no pages")
+	job, err := scanForJob(sc, cfg, format, ocrEngine)
+	if err != nil {
+		return job.Pages, err
 	}
-
-	timestamp := time.Now().Format("20060102_150405")
-	dpi := vens.QualityDPI[cfg.Quality]
-	if dpi == 0 {
-		dpi = 300
+	n, files := job.Pages, job.Files
+	for i, f := range files {
+		if _, err := writeFileAtomic(savePath, f.Name, f.Data); err != nil {
+			return n, keepUnsent(files[i:], fmt.Errorf("write %s: %w", f.Name, err))
+		}
 	}
-
-	isBW := cfg.ColorMode == vens.ColorBW
-
-	if format == "application/pdf" {
-		outPath := filepath.Join(savePath, fmt.Sprintf("scan_%s.pdf", timestamp))
-		data, err := generatePDFData(pages, dpi, isBW, ocrEngine)
-		if err != nil {
-			return len(pages), fmt.Errorf("generate PDF: %w", err)
-		}
-		if err := os.WriteFile(outPath, data, 0644); err != nil {
-			return len(pages), fmt.Errorf("write PDF: %w", err)
-		}
-		slog.Info("scan saved as PDF", "path", outPath, "pages", len(pages))
-	} else {
-		// Individual image files: extension matches actual data format
-		ext := "jpg"
-		if isBW {
-			ext = "tiff"
-		}
-		for i, p := range pages {
-			outPath := filepath.Join(savePath, fmt.Sprintf("scan_%s_%03d.%s", timestamp, i+1, ext))
-			if err := os.WriteFile(outPath, p.JPEG, 0644); err != nil {
-				return len(pages), fmt.Errorf("write page %d: %w", i+1, err)
-			}
-		}
-		slog.Info("scan saved as individual files", "path", savePath, "pages", len(pages), "ext", ext)
-	}
-
-	if scanErr != nil {
-		return len(pages), fmt.Errorf("scan: %w", scanErr)
-	}
-	return len(pages), nil
+	slog.Info("scan saved", "path", savePath, "pages", n, "files", len(files))
+	return job.done()
 }
 
 // RunFTPJob executes a scan and uploads the result to an FTP server.
@@ -233,17 +328,15 @@ func RunFTPJob(sc *Scanner, cfg vens.ScanConfig, format string, s config.Setting
 	}
 
 	slog.Info("button scan starting (FTP)", "format", format, "host", host)
-	pages, scanErr := scanWithPartial(sc, cfg)
-	if len(pages) == 0 {
-		if scanErr != nil {
-			return 0, fmt.Errorf("scan: %w", scanErr)
-		}
-		return 0, fmt.Errorf("scan returned no pages")
+	job, err := scanForJob(sc, cfg, format, ocrEngine)
+	if err != nil {
+		return job.Pages, err
 	}
+	n, files := job.Pages, job.Files
 
 	conn, err := ftp.Dial(host, ftp.DialWithTimeout(10*time.Second))
 	if err != nil {
-		return len(pages), fmt.Errorf("FTP connect: %w", err)
+		return n, keepUnsent(files, fmt.Errorf("FTP connect: %w", err))
 	}
 	defer conn.Quit()
 
@@ -252,45 +345,16 @@ func RunFTPJob(sc *Scanner, cfg vens.ScanConfig, format string, s config.Setting
 		user = "anonymous"
 	}
 	if err := conn.Login(user, s.FTPPassword); err != nil {
-		return len(pages), fmt.Errorf("FTP login: %w", err)
+		return n, keepUnsent(files, fmt.Errorf("FTP login: %w", err))
 	}
 
-	timestamp := time.Now().Format("20060102_150405")
-	dpi := vens.QualityDPI[cfg.Quality]
-	if dpi == 0 {
-		dpi = 300
+	for i, f := range files {
+		if err := conn.Stor(f.Name, bytes.NewReader(f.Data)); err != nil {
+			return n, keepUnsent(files[i:], fmt.Errorf("FTP upload %s: %w", f.Name, err))
+		}
 	}
-
-	isBW := cfg.ColorMode == vens.ColorBW
-
-	if format == "application/pdf" {
-		data, err := generatePDFData(pages, dpi, isBW, ocrEngine)
-		if err != nil {
-			return len(pages), fmt.Errorf("generate PDF: %w", err)
-		}
-		remoteName := fmt.Sprintf("scan_%s.pdf", timestamp)
-		if err := conn.Stor(remoteName, bytes.NewReader(data)); err != nil {
-			return len(pages), fmt.Errorf("FTP upload %s: %w", remoteName, err)
-		}
-		slog.Info("scan uploaded via FTP", "file", remoteName, "pages", len(pages))
-	} else {
-		ext := "jpg"
-		if isBW {
-			ext = "tiff"
-		}
-		for i, p := range pages {
-			remoteName := fmt.Sprintf("scan_%s_%03d.%s", timestamp, i+1, ext)
-			if err := conn.Stor(remoteName, bytes.NewReader(p.JPEG)); err != nil {
-				return len(pages), fmt.Errorf("FTP upload page %d: %w", i+1, err)
-			}
-		}
-		slog.Info("scan uploaded via FTP", "pages", len(pages), "ext", ext)
-	}
-
-	if scanErr != nil {
-		return len(pages), fmt.Errorf("scan: %w", scanErr)
-	}
-	return len(pages), nil
+	slog.Info("scan uploaded via FTP", "pages", n, "files", len(files))
+	return job.done()
 }
 
 // RunPaperlessJob executes a scan and uploads the result to Paperless-ngx.
@@ -299,55 +363,18 @@ func RunPaperlessJob(sc *Scanner, cfg vens.ScanConfig, format string, s config.S
 	baseURL := strings.TrimRight(s.PaperlessURL, "/")
 
 	slog.Info("button scan starting (Paperless-ngx)", "format", format, "url", baseURL)
-	pages, scanErr := scanWithPartial(sc, cfg)
-	if len(pages) == 0 {
-		if scanErr != nil {
-			return 0, fmt.Errorf("scan: %w", scanErr)
-		}
-		return 0, fmt.Errorf("scan returned no pages")
+	job, err := scanForJob(sc, cfg, format, ocrEngine)
+	if err != nil {
+		return job.Pages, err
 	}
-
-	timestamp := time.Now().Format("20060102_150405")
-	dpi := vens.QualityDPI[cfg.Quality]
-	if dpi == 0 {
-		dpi = 300
-	}
-
-	isBW := cfg.ColorMode == vens.ColorBW
-
-	// PDF: upload as single document
-	if format == "application/pdf" {
-		docData, err := generatePDFData(pages, dpi, isBW, ocrEngine)
-		if err != nil {
-			return len(pages), fmt.Errorf("generate PDF: %w", err)
-		}
-		filename := fmt.Sprintf("scan_%s.pdf", timestamp)
-		if err := uploadToPaperless(baseURL, s.PaperlessToken, filename, docData); err != nil {
-			return len(pages), fmt.Errorf("paperless upload: %w", err)
-		}
-		slog.Info("scan uploaded to Paperless-ngx", "file", filename, "pages", len(pages))
-		if scanErr != nil {
-			return len(pages), fmt.Errorf("scan: %w", scanErr)
-		}
-		return len(pages), nil
-	}
-
-	// Individual pages
-	for i, p := range pages {
-		ext := "jpg"
-		if isBW {
-			ext = "tiff"
-		}
-		fn := fmt.Sprintf("scan_%s_%03d.%s", timestamp, i+1, ext)
-		if err := uploadToPaperless(baseURL, s.PaperlessToken, fn, p.JPEG); err != nil {
-			return len(pages), fmt.Errorf("paperless upload page %d: %w", i+1, err)
+	n, files := job.Pages, job.Files
+	for i, f := range files {
+		if err := uploadToPaperless(baseURL, s.PaperlessToken, f.Name, f.Data); err != nil {
+			return n, keepUnsent(files[i:], fmt.Errorf("paperless upload %s: %w", f.Name, err))
 		}
 	}
-	slog.Info("scan uploaded to Paperless-ngx", "pages", len(pages))
-	if scanErr != nil {
-		return len(pages), fmt.Errorf("scan: %w", scanErr)
-	}
-	return len(pages), nil
+	slog.Info("scan uploaded to Paperless-ngx", "pages", n, "files", len(files))
+	return job.done()
 }
 
 func uploadToPaperless(baseURL, token, filename string, data []byte) error {
@@ -378,7 +405,7 @@ func uploadToPaperless(baseURL, token, filename string, data []byte) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(respBody))
 	}
 	return nil

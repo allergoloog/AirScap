@@ -275,18 +275,22 @@
             </div>
             <div class="row stack">
               <label for="fpass" class="help" x-text="t('password')"></label>
-              <input id="fpass" class="fld" type="password" autocomplete="off" x-model="scanConfig.ftpPassword" @change="debounceSaveSettings()">
+              <input id="fpass" class="fld" type="password" autocomplete="new-password" x-model="scanConfig.ftpPassword" :placeholder="secretsSet.ftpPassword ? t('secretKept') : ''" @change="debounceSaveSettings()">
             </div>
           </div>
           <div x-show="scanConfig.saveType === 'paperless'">
             <div class="row stack">
               <label for="purl" class="help" x-text="t('paperlessBaseUrl')"></label>
-              <input id="purl" class="fld" type="url" x-model="scanConfig.paperlessUrl" placeholder="http://paperless.local:8000" @change="debounceSaveSettings()">
+              <input id="purl" class="fld" type="url" x-model="scanConfig.paperlessUrl" placeholder="http://paperless.local:8000" @input="paperlessTest.result = null" @change="debounceSaveSettings()">
             </div>
             <div class="row stack">
               <label for="ptok" class="help" x-text="t('apiToken')"></label>
-              <input id="ptok" class="fld" type="password" autocomplete="off" x-model="scanConfig.paperlessToken" @change="debounceSaveSettings()">
+              <input id="ptok" class="fld" type="password" autocomplete="new-password" x-model="scanConfig.paperlessToken" :placeholder="secretsSet.paperlessToken ? t('secretKept') : ''" @change="debounceSaveSettings()">
               <p class="help" x-text="t('apiTokenHelp')"></p>
+            </div>
+            <div class="row" style="justify-content:flex-start">
+              <button type="button" class="btn plain" style="min-height:40px" :disabled="paperlessTest.running || !scanConfig.paperlessUrl" @click="testPaperless()" x-text="paperlessTest.running ? t('testing') : t('testConnection')"></button>
+              <span role="status" class="help" x-show="paperlessTest.result" :style="'color:' + (paperlessTest.result?.ok ? 'var(--green)' : 'var(--red)')" x-text="paperlessTestText"></span>
             </div>
           </div>
         </div>
@@ -405,6 +409,8 @@
       scanJob: { scanning: false, lastError: '', lastScan: '', pages: 0, filePath: '' },
       scanPreview: { scanning: false, error: '', pages: [], showModal: false, currentPage: 0 },
       get previewPage() { return this.scanPreview.pages[this.scanPreview.currentPage]; },
+      secretsSet: { ftpPassword: false, paperlessToken: false },
+      paperlessTest: { running: false, result: null },
       settingsReady: false,
       settingsSaved: false,
       settingsError: false,
@@ -439,6 +445,29 @@
         if (p.dpi) s += ', ' + p.dpi + ' dpi';
         if (p.size) s += ', ' + new Intl.NumberFormat(this.lang, { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 0 }).format(p.size / 1024);
         return s;
+      },
+      get paperlessTestText() {
+        const r = this.paperlessTest.result;
+        if (!r) return '';
+        let s = this.t('pl_' + r.code);
+        if (r.ok && r.version) s += ' (Paperless-ngx ' + r.version + ')';
+        if (r.code === 'http_error' && r.status) s += ' (HTTP ' + r.status + ')';
+        return s;
+      },
+      async testPaperless() {
+        this.paperlessTest = { running: true, result: null };
+        try {
+          const resp = await fetch('api/paperless/test', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: this.scanConfig.paperlessUrl, token: this.scanConfig.paperlessToken }),
+          });
+          this.paperlessTest.result = resp.ok ? await resp.json() : { ok: false, code: 'http_error', status: resp.status };
+        } catch (e) {
+          this.paperlessTest.result = { ok: false, code: 'airscap_unreachable' };
+        } finally {
+          this.paperlessTest.running = false;
+        }
       },
       get previewFilename() {
         return 'scan_' + (this.scanPreview.currentPage + 1) + (this.previewPage?.dataUrl?.startsWith('data:image/tiff') ? '.tiff' : '.jpg');
@@ -496,6 +525,7 @@
             ocrForButtonScan: s.ocrForButtonScan || false,
             ocrForAirscan: s.ocrForAirscan || false,
           };
+          this.secretsSet = { ftpPassword: !!s.ftpPasswordSet, paperlessToken: !!s.paperlessTokenSet };
           this.clampToCapabilities();
           this.settingsReady = true;
         } catch (e) {
@@ -538,6 +568,13 @@
           const resp = await fetch('api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
           this.settingsError = !resp.ok;
           this.settingsSaved = resp.ok;
+          if (resp.ok) {
+            // The server keeps secrets and never sends them back; show them as stored.
+            const saved = await resp.json().catch(() => null);
+            if (saved) this.secretsSet = { ftpPassword: !!saved.ftpPasswordSet, paperlessToken: !!saved.paperlessTokenSet };
+            this.scanConfig.ftpPassword = '';
+            this.scanConfig.paperlessToken = '';
+          }
           setTimeout(() => { this.settingsSaved = false; this.settingsError = false; }, resp.ok ? 2000 : 3000);
         } catch (e) {
           console.error('settings save failed', e);

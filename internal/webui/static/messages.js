@@ -88,6 +88,18 @@ const MESSAGES = {
   password:         { en: 'Password',         nl: 'Wachtwoord' },
   paperlessBaseUrl: { en: 'Paperless-ngx address', nl: 'Adres van Paperless-ngx' },
   apiToken:         { en: 'API token',        nl: 'API-token' },
+  secretKept:       { en: 'Stored. Leave empty to keep it.', nl: 'Opgeslagen. Laat leeg om te behouden.' },
+  testConnection:   { en: 'Test connection',  nl: 'Verbinding testen' },
+  testing:          { en: 'Testing…',         nl: 'Bezig met testen…' },
+  pl_ok:            { en: 'Connected. The token works.', nl: 'Verbonden. Het token werkt.' },
+  pl_invalid_url:   { en: 'Enter an address starting with http:// or https://.', nl: 'Vul een adres in dat begint met http:// of https://.' },
+  pl_unreachable:   { en: 'Paperless-ngx cannot be reached at this address. Check the IP and port.', nl: 'Paperless-ngx is niet bereikbaar op dit adres. Controleer IP en poort.' },
+  pl_timeout:       { en: 'No answer within 10 seconds. Check the address and whether Paperless-ngx is running.', nl: 'Geen antwoord binnen 10 seconden. Controleer het adres en of Paperless-ngx draait.' },
+  pl_unauthorized:  { en: 'Paperless-ngx refused the token. Copy it again from your profile.', nl: 'Paperless-ngx weigert het token. Kopieer het opnieuw uit je profiel.' },
+  pl_forbidden:     { en: 'The token works, but this user may not view documents.', nl: 'Het token werkt, maar deze gebruiker mag geen documenten bekijken.' },
+  pl_not_paperless: { en: 'Something answers at this address, but it is not the Paperless-ngx API. Check the address and port.', nl: 'Op dit adres antwoordt iets, maar niet de API van Paperless-ngx. Controleer adres en poort.' },
+  pl_http_error:    { en: 'Paperless-ngx returned an error.', nl: 'Paperless-ngx gaf een foutmelding.' },
+  pl_airscap_unreachable: { en: 'Could not reach AirScap to run the test.', nl: 'AirScap niet bereikbaar om de test uit te voeren.' },
   apiTokenHelp:     { en: 'Create one in Paperless-ngx under your profile.', nl: 'Aan te maken in Paperless-ngx onder je profiel.' },
 
   // Device
