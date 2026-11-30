@@ -1,3 +1,5 @@
+> **Fork by allergoloog.** Adds a Docker image (`ghcr.io/allergoloog/airscap`), a Portainer stack ([PORTAINER.md](PORTAINER.md), in Dutch), a redesigned web UI with a Dutch translation, and a fix for scans being reported as failed after the last page (upstream issue #1). Original project: [mzyy94/AirScap](https://github.com/mzyy94/AirScap).
+
 <h2 align="center">AirScap</h2>
 
 <h3 align="center">レガシー Wi-Fi ScanSnap 向け AirScan ブリッジ</h3>

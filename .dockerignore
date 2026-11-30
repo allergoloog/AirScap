@@ -1,0 +1,8 @@
+.git
+.github
+vendor
+dist/build
+*.deb
+scansnap
+scan.py
+ndlocr-lite
