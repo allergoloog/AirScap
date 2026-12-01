@@ -558,3 +558,4 @@ Scanner net aangezet, ScanSnap Home uit, `AIRSCAP_IX1500_CLAIM=true`, geen compu
 ### 11.10 Volledig werkend (1 december 2026)
 
 Eigen identiteit, lege gebruikerslijst, gebruikers-ID van de profielen overgenomen: knop op het aanraakscherm gaf een gewone `0x01`-melding, profiel "Scan to Paperless" (`own=true`), dubbelzijdig 300 dpi kleur, 2 vellen. Resultaat in Paperless-ngx: 3 pagina's (lege achterkant weggelaten), rechtop, bijgesneden tot precies A4 (2480 × 3500 à 3508 pixels), randen overal papier (helderheid 249–255), recht. Rechtzetten mat 0° (vel recht ingevoerd). Niets uit Windows gehaald, niets naar de scanner geschreven.
+- Web-UI: in het voorbeeldvenster staat nu een knop om de gescande pagina's naar de bestemming van de scanknop te sturen (map, FTP of Paperless), met hetzelfde bestandsformaat en dezelfde OCR-instelling. AirScap bewaart alleen het laatste voorbeeld, 30 minuten, en verstuurt het maar één keer. Geldt ook voor de iX500.

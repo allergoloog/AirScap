@@ -2,20 +2,25 @@ package webui
 
 import (
 	"bytes"
+	"crypto/rand"
 	"embed"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/jpeg"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/mzyy94/airscap/internal/config"
 	"github.com/mzyy94/airscap/internal/scanner"
 	"github.com/mzyy94/airscap/internal/vens"
+	"github.com/mzyy94/airscap/ndlocr"
 	_ "golang.org/x/image/tiff"
 )
 
@@ -31,11 +36,27 @@ type handler struct {
 	version      string
 	scanGuard    *scanner.ScanGuard // shared with button listener for scan exclusion
 	ocrAvailable bool               // true when OCR engine is initialized
+	ocrEngine    *ndlocr.Engine     // nil when OCR is not available
+
+	// The last preview, kept so it can be sent to the destination.
+	previewMu sync.Mutex
+	preview   *keptPreview
 }
 
+// keptPreview is a scanned preview that can still be sent.
+type keptPreview struct {
+	id    string
+	pages []vens.Page
+	cfg   vens.ScanConfig
+	at    time.Time
+}
+
+// previewKeep is how long a preview can be sent after scanning it.
+const previewKeep = 30 * time.Minute
+
 // NewHandler creates an HTTP handler for the Web UI.
-func NewHandler(sc *scanner.Scanner, adapter *scanner.ESCLAdapter, listenPort int, settings *config.Store, scanStatus *scanner.ScanJobStatus, version string, scanGuard *scanner.ScanGuard, ocrAvailable bool) http.Handler {
-	h := &handler{adapter: adapter, sc: sc, listenPort: listenPort, settings: settings, scanStatus: scanStatus, version: version, scanGuard: scanGuard, ocrAvailable: ocrAvailable}
+func NewHandler(sc *scanner.Scanner, adapter *scanner.ESCLAdapter, listenPort int, settings *config.Store, scanStatus *scanner.ScanJobStatus, version string, scanGuard *scanner.ScanGuard, ocrEngine *ndlocr.Engine) http.Handler {
+	h := &handler{adapter: adapter, sc: sc, listenPort: listenPort, settings: settings, scanStatus: scanStatus, version: version, scanGuard: scanGuard, ocrAvailable: ocrEngine != nil, ocrEngine: ocrEngine}
 	mux := http.NewServeMux()
 	staticContent, _ := fs.Sub(staticFS, "static")
 	mux.HandleFunc("GET /api/status", h.handleStatus)
@@ -43,6 +64,7 @@ func NewHandler(sc *scanner.Scanner, adapter *scanner.ESCLAdapter, listenPort in
 	mux.HandleFunc("PUT /api/settings", h.handlePutSettings)
 	mux.HandleFunc("GET /api/scan/status", h.handleScanStatus)
 	mux.HandleFunc("POST /api/scan/preview", h.handleScanPreview)
+	mux.HandleFunc("POST /api/scan/preview/send", h.handleSendPreview)
 	mux.HandleFunc("POST /api/paperless/test", h.handlePaperlessTest)
 	mux.Handle("GET /", http.FileServer(http.FS(staticContent)))
 	return mux
@@ -245,10 +267,73 @@ func (h *handler) handleScanPreview(w http.ResponseWriter, r *http.Request) {
 
 	slog.Info("scan preview complete", "pages", len(pages))
 
+	id := newPreviewID()
+	h.previewMu.Lock()
+	h.preview = &keptPreview{id: id, pages: pages, cfg: cfg, at: time.Now()}
+	h.previewMu.Unlock()
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
-		"pages": result,
+		"pages":     result,
+		"previewId": id,
 	})
+}
+
+func newPreviewID() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// handleSendPreview sends the last preview to the configured destination,
+// as if it had been scanned with the button. A preview is sent only once.
+func (h *handler) handleSendPreview(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		PreviewID string `json:"previewId"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.PreviewID == "" {
+		writeJSONError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	s := h.settings.Get()
+	dest, err := scanner.Destination(s)
+	if err != nil {
+		writeJSONError(w, http.StatusConflict, "no_destination")
+		return
+	}
+
+	// Not while a scan runs: the shared status would be overwritten.
+	if !h.scanGuard.TryAcquire() {
+		writeJSONError(w, http.StatusConflict, "scan_in_progress")
+		return
+	}
+	defer h.scanGuard.Release()
+
+	h.previewMu.Lock()
+	p := h.preview
+	if p == nil || p.id != req.PreviewID || time.Since(p.at) > previewKeep {
+		h.previewMu.Unlock()
+		writeJSONError(w, http.StatusGone, "preview_expired")
+		return
+	}
+	h.preview = nil // taken: a second click cannot send it twice
+	h.previewMu.Unlock()
+
+	err = scanner.DeliverPages(p.pages, p.cfg, s, h.ocrEngine)
+	if h.scanStatus != nil {
+		h.scanStatus.SetResult(err, len(p.pages), dest)
+	}
+	if err != nil {
+		slog.Error("sending preview failed", "err", err)
+		if errors.Is(err, scanner.ErrNoDestination) {
+			writeJSONError(w, http.StatusConflict, "no_destination")
+			return
+		}
+		writeJSONError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"pages": len(p.pages), "destination": s.SaveType})
 }
 
 // detectImageMIME returns the MIME type based on magic bytes.

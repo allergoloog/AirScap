@@ -388,8 +388,11 @@
       <div style="display:flex; gap:8px; flex-wrap:wrap">
         <button type="button" class="btn plain" x-show="scanPreview.pages.length > 1" :disabled="scanPreview.currentPage === 0" @click="scanPreview.currentPage--" :aria-label="t('prevPage')">‹</button>
         <button type="button" class="btn plain" x-show="scanPreview.pages.length > 1" :disabled="scanPreview.currentPage >= scanPreview.pages.length - 1" @click="scanPreview.currentPage++" :aria-label="t('nextPage')">›</button>
-        <a class="btn" style="display:inline-flex; align-items:center; text-decoration:none" :href="previewPage?.dataUrl" :download="previewFilename" x-text="t('downloadPage')"></a>
+        <a class="btn plain" style="display:inline-flex; align-items:center; text-decoration:none" :href="previewPage?.dataUrl" :download="previewFilename" x-text="t('downloadPage')"></a>
+        <button type="button" class="btn" x-show="scanConfig.saveType && scanConfig.saveType !== 'none'" :disabled="!scanPreview.id || scanPreview.sending || scanPreview.sent" @click="sendScanPreview()" x-text="scanPreview.sending ? t('sending') : (scanPreview.sent ? t('sent_' + scanConfig.saveType) : t('send_' + scanConfig.saveType))"></button>
       </div>
+      <p class="help" style="flex-basis:100%; margin:0" x-show="scanConfig.saveType === 'none'" x-text="t('sendNoDestination')"></p>
+      <p class="help" style="flex-basis:100%; margin:0; color: var(--red)" x-show="scanPreview.sendError" x-text="scanPreview.sendError"></p>
     </footer>
   </div>
 </div>
@@ -407,7 +410,7 @@
       })(),
       scanConfig: { colorMode: 'auto', resolution: '0', duplex: false, format: 'application/pdf', blankPageRemoval: true, bleedThrough: false, bwDensity: 0, compression: 3, paperSize: 'auto', saveType: 'none', savePath: '', ftpHost: '', ftpUser: '', ftpPassword: '', paperlessUrl: '', paperlessToken: '', airscanForcePaperAuto: false, airscanBleedThrough: false, airscanBwDensity: 0, ocrForButtonScan: false, ocrForAirscan: false },
       scanJob: { scanning: false, lastError: '', lastScan: '', pages: 0, filePath: '' },
-      scanPreview: { scanning: false, error: '', pages: [], showModal: false, currentPage: 0 },
+      scanPreview: { scanning: false, error: '', pages: [], showModal: false, currentPage: 0, id: '', sending: false, sent: false, sendError: '' },
       get previewPage() { return this.scanPreview.pages[this.scanPreview.currentPage]; },
       secretsSet: { ftpPassword: false, paperlessToken: false },
       paperlessTest: { running: false, result: null },
@@ -628,12 +631,42 @@
           const data = await resp.json();
           if (!resp.ok) { this.scanPreview.error = data.error || this.t('scanFailed'); return; }
           this.scanPreview.pages = data.pages;
+          this.scanPreview.id = data.previewId || '';
+          this.scanPreview.sent = false;
+          this.scanPreview.sendError = '';
           this.scanPreview.currentPage = 0;
           this.scanPreview.showModal = true;
         } catch (e) {
           this.scanPreview.error = e.message;
         } finally {
           this.scanPreview.scanning = false;
+        }
+      },
+
+      // Send the previewed pages to the destination of the scan button.
+      async sendScanPreview() {
+        this.scanPreview.sending = true;
+        this.scanPreview.sendError = '';
+        try {
+          const resp = await fetch('api/scan/preview/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ previewId: this.scanPreview.id }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            const key = { preview_expired: 'sendExpired', no_destination: 'sendNoDestination', scan_in_progress: 'sendBusy' }[data.error];
+            this.scanPreview.sendError = key ? this.t(key) : (data.error || this.t('sendFailed'));
+            if (data.error === 'preview_expired') this.scanPreview.id = '';
+            return;
+          }
+          this.scanPreview.sent = true;
+          this.scanPreview.id = '';
+          this.refreshScanStatus();
+        } catch (e) {
+          this.scanPreview.sendError = e.message;
+        } finally {
+          this.scanPreview.sending = false;
         }
       },
 

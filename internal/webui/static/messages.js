@@ -39,6 +39,17 @@ const MESSAGES = {
   prevPage:         { en: 'Previous page',    nl: 'Vorige pagina' },
   nextPage:         { en: 'Next page',        nl: 'Volgende pagina' },
   close:            { en: 'Close',            nl: 'Sluiten' },
+  send_local:       { en: 'Save to folder',   nl: 'Opslaan in map' },
+  send_ftp:         { en: 'Send to FTP',      nl: 'Naar FTP sturen' },
+  send_paperless:   { en: 'Send to Paperless', nl: 'Naar Paperless sturen' },
+  sent_local:       { en: 'Saved',            nl: 'Opgeslagen' },
+  sent_ftp:         { en: 'Sent',             nl: 'Verstuurd' },
+  sent_paperless:   { en: 'Sent',             nl: 'Verstuurd' },
+  sending:          { en: 'Sending…',         nl: 'Bezig met versturen…' },
+  sendFailed:       { en: 'Sending failed',   nl: 'Versturen mislukt' },
+  sendExpired:      { en: 'This preview has expired or was already sent. Scan again.', nl: 'Dit voorbeeld is verlopen of al verstuurd. Scan opnieuw.' },
+  sendNoDestination: { en: 'Choose a destination under Destination to send scans.', nl: 'Kies onder Bestemming waar scans heen gaan om ze te versturen.' },
+  sendBusy:         { en: 'A scan is running. Try again when it is done.', nl: 'Er loopt een scan. Probeer het opnieuw als die klaar is.' },
 
   // Button scan settings
   scanSettings:     { en: 'Scan button',      nl: 'Scanknop' },
