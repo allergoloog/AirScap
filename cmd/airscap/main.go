@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -71,7 +72,7 @@ func main() {
 		// Derive password from serial if not explicitly set
 		if password == "" {
 			password = vens.PasswordFromSerial(info.Serial)
-			slog.Info("password derived from serial", "password", password)
+			slog.Info("scanner password derived from the serial number")
 		}
 	}
 
@@ -81,7 +82,6 @@ func main() {
 		slog.Error("failed to compute identity", "err", err)
 		os.Exit(1)
 	}
-	slog.Info("identity computed", "identity", identity)
 
 	// Create and connect scanner
 	sc := scanner.New(scannerIP, vens.DefaultDataPort, vens.DefaultControlPort, identity)
@@ -480,10 +480,20 @@ func ssnrIdentity(scannerIP, dataDir string) (ssnr.Identity, bool, error) {
 		slog.Info("iX1500: using the configured existing scanner user")
 		return ssnr.Identity{Name: "AirScap", HostID: hid, UserID: uid, MAC: mac, HostPort: ssnr.DefaultHostPort}, true, nil
 	}
-	dir := dataDir
-	if dir == "" {
-		dir = os.TempDir()
+	name := envStr("AIRSCAP_IX1500_NAME", "AirScap")
+	if dataDir == "" {
+		// Not in a shared temporary directory: other users could read or
+		// replace it. Without a data directory the identity lasts until the
+		// next start, which is fine for connecting but not for a claim (a
+		// new user on the scanner at every start).
+		slog.Warn("iX1500: AIRSCAP_DATA_DIR is not set; using a temporary identity until the next start")
+		if scanner.IX1500Claim {
+			slog.Error("iX1500: AIRSCAP_IX1500_CLAIM needs AIRSCAP_DATA_DIR; not adding a user")
+			scanner.IX1500Claim = false
+		}
+		id, err := ssnr.NewIdentity(name, mac)
+		return id, false, err
 	}
-	id, err := ssnr.LoadOrCreateIdentity(dir+"/ssnr-identity.json", envStr("AIRSCAP_IX1500_NAME", "AirScap"), mac)
+	id, err := ssnr.LoadOrCreateIdentity(filepath.Join(dataDir, "ssnr-identity.json"), name, mac)
 	return id, false, err
 }

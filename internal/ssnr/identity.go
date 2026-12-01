@@ -74,6 +74,26 @@ func LoadOrCreateIdentity(path, name string, mac [6]byte) (Identity, error) {
 		return Identity{}, err
 	}
 
+	id, err := NewIdentity(name, mac)
+	if err != nil {
+		return Identity{}, err
+	}
+	b, _ := json.MarshalIndent(identityFile{
+		Name: id.Name, HostID: id.HostIDHex(), UserID: id.UserID,
+		MAC: hex.EncodeToString(id.MAC[:]), HostPort: id.HostPort,
+	}, "", "  ")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return Identity{}, err
+	}
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		return Identity{}, err
+	}
+	return id, nil
+}
+
+// NewIdentity makes a new random identity without saving it. mac is used if
+// it is not all zeros; otherwise a random locally administered address.
+func NewIdentity(name string, mac [6]byte) (Identity, error) {
 	id := Identity{Name: name, HostPort: DefaultHostPort, MAC: mac}
 	if _, err := rand.Read(id.HostID[:]); err != nil {
 		return Identity{}, err
@@ -90,17 +110,6 @@ func LoadOrCreateIdentity(path, name string, mac [6]byte) (Identity, error) {
 			return Identity{}, err
 		}
 		id.MAC[0] = id.MAC[0]&0xfe | 0x02
-	}
-
-	b, _ := json.MarshalIndent(identityFile{
-		Name: id.Name, HostID: id.HostIDHex(), UserID: id.UserID,
-		MAC: hex.EncodeToString(id.MAC[:]), HostPort: id.HostPort,
-	}, "", "  ")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return Identity{}, err
-	}
-	if err := os.WriteFile(path, b, 0o600); err != nil {
-		return Identity{}, err
 	}
 	return id, nil
 }
