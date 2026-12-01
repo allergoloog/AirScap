@@ -118,6 +118,20 @@ func TestBlocksMatchCapture(t *testing.T) {
 }
 
 func TestCDBs(t *testing.T) {
+	// As sent by ScanSnap Home (ScanSnack, docs/protocol-ix1500.md and scsi.py).
+	for name, c := range map[string][2][]byte{
+		"inquiry": {cdbInquiry, h(t, "120000006000")},
+		"vpd f0":  {cdbInquiryVPDf0, h(t, "1201f0009000")},
+		"e7":      {cdbE7, h(t, "e70001000000000c0000")},
+		"c2":      {cdbHardwareStatus, h(t, "c2000000000000003000")},
+		"d5":      {mustHex("d50000010808"), h(t, "d50000010808")},
+		"e9":      {mustHex("e9000000000000200000"), h(t, "e9000000000000200000")},
+		"d4":      {mustHex("d40000005000"), h(t, "d40000005000")},
+	} {
+		if !bytes.Equal(c[0], c[1]) {
+			t.Errorf("%s CDB %x, want %x", name, c[0], c[1])
+		}
+	}
 	if got, want := infoCDB(1), h(t, "280080000080000020000100"); !bytes.Equal(got, want) {
 		t.Errorf("info side 1 %x", got)
 	}
