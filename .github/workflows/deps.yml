@@ -3,8 +3,12 @@ name: Update Go dependencies
 # Run by hand (Actions > Update Go dependencies > Run workflow) to bring the
 # golang.org/x modules and miekg/dns up to date on a branch, for example
 # after govulncheck reports a vulnerability. Dependabot does the same weekly.
+# Pushing a branch named deps-* also runs it there (handy before the workflow
+# is on master, where "Run workflow" needs it).
 on:
   workflow_dispatch:
+  push:
+    branches: ["deps-*"]
 
 permissions:
   contents: write
