@@ -7,7 +7,6 @@ import (
 	"image/jpeg"
 	"log/slog"
 	"math"
-	"sort"
 )
 
 // The iX1500 delivers each side as a JPEG of the whole scan area: the paper
@@ -19,7 +18,7 @@ import (
 const (
 	cropScale       = 4    // analyse a 4× smaller image
 	cropPercentile  = 0.75 // a row/column counts by its 75th percentile, so text does not matter
-	cropMinContrast = 6    // paper must be this much brighter than the background
+	cropMinContrast = 8    // paper must differ this much from the background (either way)
 	cropMinFraction = 0.3  // smaller spans are treated as misdetection
 )
 
@@ -135,41 +134,16 @@ func luma(src image.Image) func(x, y int) uint8 {
 // it cannot be found reliably (low contrast, dark paper); then do not crop.
 func PaperBox(src image.Image) (image.Rectangle, bool) {
 	r := src.Bounds()
-	sw, sh := r.Dx()/cropScale, r.Dy()/cropScale
-	if sw < 8 || sh < 8 {
+	small, sw, sh := reduce(src)
+	if small == nil {
 		return image.Rectangle{}, false
 	}
-	y := luma(src)
-	small := make([]uint8, sw*sh) // block averages
-	for by := 0; by < sh; by++ {
-		for bx := 0; bx < sw; bx++ {
-			sum := 0
-			for dy := 0; dy < cropScale; dy++ {
-				for dx := 0; dx < cropScale; dx++ {
-					sum += int(y(r.Min.X+bx*cropScale+dx, r.Min.Y+by*cropScale+dy))
-				}
-			}
-			small[by*sw+bx] = uint8(sum / (cropScale * cropScale))
-		}
+	pm, ok := newPaperMap(small, sw, sh)
+	if !ok {
+		return image.Rectangle{}, false
 	}
-	col := make([]int, sw)
-	for x := 0; x < sw; x++ {
-		var hist [256]int
-		for yy := 0; yy < sh; yy++ {
-			hist[small[yy*sw+x]]++
-		}
-		col[x] = percentile(hist[:], sh)
-	}
-	row := make([]int, sh)
-	for yy := 0; yy < sh; yy++ {
-		var hist [256]int
-		for _, v := range small[yy*sw : (yy+1)*sw] {
-			hist[v]++
-		}
-		row[yy] = percentile(hist[:], sw)
-	}
-	x0, x1, okx := span(col)
-	y0, y1, oky := span(row)
+	x0, x1, okx := spanFrac(pm.colFrac())
+	y0, y1, oky := spanFrac(pm.rowFrac())
 	if !okx && !oky {
 		return image.Rectangle{}, false
 	}
@@ -199,43 +173,6 @@ func percentile(hist []int, n int) int {
 }
 
 // span returns the range of a brightness profile that belongs to the paper.
-// levels returns the background and paper brightness of a row or column
-// profile; ok is false when the paper does not stand out.
-func levels(p []int) (bg, paper int, ok bool) {
-	n := len(p)
-	edge := max(2, n/100)
-	bg = 255
-	for _, v := range append(append([]int{}, p[:edge]...), p[n-edge:]...) {
-		bg = min(bg, v)
-	}
-	mid := append([]int{}, p[n/4:3*n/4]...)
-	sort.Ints(mid)
-	paper = mid[len(mid)*9/10] // brightest rows/columns; dense text pulls the median down
-	return bg, paper, paper-bg >= cropMinContrast
-}
-
-func span(p []int) (int, int, bool) {
-	n := len(p)
-	bg, paper, ok := levels(p)
-	if !ok {
-		return 0, 0, false
-	}
-	thr := float64(paper+bg) / 2
-	lo, hi := -1, -1
-	for i, v := range p {
-		if float64(v) > thr {
-			if lo < 0 {
-				lo = i
-			}
-			hi = i + 1
-		}
-	}
-	if lo < 0 || float64(hi-lo) < cropMinFraction*float64(n) {
-		return 0, 0, false
-	}
-	return lo, hi, true
-}
-
 // toGray converts an image to 8-bit gray (the JPEG's own luma when it is
 // YCbCr, so no colour conversion is needed).
 func toGray(src image.Image) *image.Gray {
