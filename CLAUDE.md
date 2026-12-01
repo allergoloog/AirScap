@@ -13,7 +13,7 @@ Lees eerst `docs/ix1500-onderzoek.md`, vooral **§9 (overdracht)**, **§10 (Scan
 - **Stand:** de overzetting staat op branch `ix1500-ssnr` (pakket `internal/ssnr/`, zie §11.5), PR #8. Testimage: `ghcr.io/allergoloog/airscap:ix1500-ssnr`. PR #7 (de `RESERVE`-experimenten) is daardoor vervangen.
 - **Werkt (§11.9–11.10):** de gebruikerslijst van deze scanner is leeg (ScanSnap Home voor Windows, enkele-gebruikersstand). AirScap verbindt dan met een eigen identiteit en neemt het gebruikers-ID van de profielen over; de knop op het aanraakscherm scant naar Paperless, dubbelzijdig, lege achterkanten weg, bijgesneden en rechtgezet. Niets geschreven. De claim (`AIRSCAP_IX1500_CLAIM`) is alleen nodig bij scanners met gebruikers en is nog niet op een echte scanner getest.
 
-De gebruiker heeft een iX1500 op `192.168.2.153`. AirScap draait als Portainer-stack op de NAS `192.168.2.100` (host-netwerk, web-UI op poort 8091). ScanSnap Home draait in een Windows-VM op dezelfde NAS, op `192.168.2.181`. Behalve bij opnames moet ScanSnap Home uit staan: de scanner praat met één programma tegelijk.
+De gebruiker heeft een iX1500 in zijn LAN. AirScap draait als Portainer-stack op een NAS (host-netwerk, web-UI op poort 8091). ScanSnap Home draait in een Windows-VM op dezelfde NAS. De IP-adressen staan in `CLAUDE.local.md` (niet in git; de repo is openbaar); hieronder heten ze `<scanner-ip>`, `<nas-ip>` en `<vm-ip>`. Behalve bij opnames moet ScanSnap Home uit staan: de scanner praat met één programma tegelijk.
 
 **Let op:** de iX1500 stopt met antwoorden op zoekverzoeken na een reeks mislukte `RESERVE`-pogingen, en herstelt pas na uit- en aanzetten. Doe per proef één poging, en laat de gebruiker de scanner vooraf uit en aan zetten. De testversie probeert bij een ssNR-scanner na een mislukte `RESERVE` niet meer automatisch opnieuw; houd dat zo.
 
@@ -43,14 +43,14 @@ Docker: `docker build -t airscap .` De CI (`.github/workflows/`) draait de tests
 
 Draaien tegen de echte scanner, op een machine in hetzelfde netwerk:
 ```
-AIRSCAP_SCANNER_IP=192.168.2.153 AIRSCAP_LOG_LEVEL=debug AIRSCAP_LISTEN_PORT=8092 AIRSCAP_DATA_DIR=/tmp/airscap go run ./cmd/airscap
+AIRSCAP_SCANNER_IP=<scanner-ip> AIRSCAP_LOG_LEVEL=debug AIRSCAP_LISTEN_PORT=8092 AIRSCAP_DATA_DIR=/tmp/airscap go run ./cmd/airscap
 ```
 Gebruik een andere poort dan de productiecontainer (8091), en stop die container tijdens experimenten, anders vechten twee instanties om de scanner en om UDP 55265.
 
 ## Werkafspraken
 
 - **De iX500 mag niet breken.** Het bestaande pad blijft de standaard (`VENS`). Nieuw iX1500-gedrag gaat alleen aan als de scanner zich met `ssNR` meldt (`DeviceInfo.Format`).
-- **Geen echte gegevens in de repo.** Serienummers, gebruikers-ID's (`user_id`, `current_user_id`), `prof_id`'s, MAC-adressen en computernamen anonimiseren in testdata, documentatie en commits. Opnames (`.pcap`, tcpdump-uitvoer) niet committen.
+- **Geen echte gegevens in de repo.** IP-adressen uit het LAN, serienummers, gebruikers-ID's (`user_id`, `current_user_id`), `prof_id`'s, MAC-adressen en computernamen anonimiseren in testdata, documentatie en commits. Opnames (`.pcap`, tcpdump-uitvoer) niet committen.
 - **Testdata uit opnames** gaan als hex-fixture in een `_test.go`-bestand, zoals `internal/vens/discovery_ix1500_test.go`.
 - **Leg bevindingen vast** in `docs/ix1500-onderzoek.md`: wat je hebt gezien, wat je hebt geprobeerd, wat het antwoord was. Onzekerheid markeren.
 - **Geen code uit ScanSnap Home of de Android-app overnemen.** Alleen protocolkennis, in eigen woorden en code.

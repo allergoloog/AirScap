@@ -51,7 +51,7 @@ Antwoord (20 bytes): `00000014 73734e52 fffffffb 00000000 00000000`. Status -5. 
 
 ## 4. Wat ScanSnap Home doet bij het opstarten
 
-Volgorde zoals opgenomen. Client `192.168.2.181`, scanner `192.168.2.153`. Elke opdracht opent een nieuwe TCP-verbinding en sluit die na het antwoord.
+Volgorde zoals opgenomen. Client `<vm-ip>`, scanner `<scanner-ip>`. Elke opdracht opent een nieuwe TCP-verbinding en sluit die na het antwoord.
 
 ### 4a. Datapoort 53218: INQUIRY zonder sessie
 
@@ -162,7 +162,7 @@ Op de NAS (de airscap-container draait met host-netwerk en kan het verkeer van d
 ```
 apk add --no-cache tcpdump
 # alleen de VM <-> scanner, beide TCP-poorten en de knopmeldingen
-tcpdump -ni eth0 -X -s 0 'host 192.168.2.153 and host 192.168.2.181 and (tcp portrange 53218-53219 or udp port 55265)'
+tcpdump -ni eth0 -X -s 0 'host <scanner-ip> and host <vm-ip> and (tcp portrange 53218-53219 or udp port 55265)'
 ```
 Gebruik `-i eth0` en niet `-i any`, anders zie je elk pakket twee keer (ook via `macvtap0` van de VM). Voor lange opnames: `-w /data/opname.pcap` en analyseer het bestand daarna.
 
@@ -347,7 +347,7 @@ Antwoord bij -7: `00000014 73734e52 fffffff9 01000000 00000000`. Na enkele minut
 ScanSnap Home stuurt `RESERVE` niet bij het opstarten (§4), maar pas bij een scan. Opname (alleen meekijken, niets schrijven):
 
 1. AirScap-stack stoppen; ScanSnap Home in de VM starten.
-2. Op de NAS: `sudo tcpdump -ni any -X -s 0 'host 192.168.2.153 and (tcp port 53219 or udp port 55265 or udp port 53220)' | tee /tmp/ix1500-scan.txt`
+2. Op de NAS: `sudo tcpdump -ni any -X -s 0 'host <scanner-ip> and (tcp port 53219 or udp port 55265 or udp port 53220)' | tee /tmp/ix1500-scan.txt`
 3. Op het aanraakscherm een profiel aantikken, één vel scannen, Ctrl+C.
 
 Daarin zoeken:

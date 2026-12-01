@@ -4,3 +4,6 @@ dist/build/
 *.deb
 vendor/
 /ndlocr-pdf
+
+# Local notes with real addresses (see CLAUDE.md)
+CLAUDE.local.md
