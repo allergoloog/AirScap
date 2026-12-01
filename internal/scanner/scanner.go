@@ -35,9 +35,10 @@ type Scanner struct {
 	pairingBlocked bool // set after an iX1500 rejected RESERVE; stops auto-retry
 
 	// iX1500 ("ssNR"): see ix1500.go
-	format    string         // protocol format from discovery ("VENS" or "ssNR")
-	ix        *ssnr.Device   // set once an ssNR scanner was found
-	ssnrIdent *ssnr.Identity // identity for ssNR scanners
+	format       string         // protocol format from discovery ("VENS" or "ssNR")
+	ix           *ssnr.Device   // set once an ssNR scanner was found
+	ssnrIdent    *ssnr.Identity // identity for ssNR scanners
+	ssnrBorrowed bool           // identity is an existing user (never claim with it)
 
 	reconnCancel context.CancelFunc
 	reconnDone   chan struct{}

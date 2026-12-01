@@ -483,3 +483,13 @@ Met de ScanSnap Home-identiteit (`AIRSCAP_HOST_ID` + `AIRSCAP_USER_ID`), ScanSna
 - Beeldinfo bij kleur/300: breedte `0xa30`, max. hoogte `0x1130`, hoogte `0xe60`, dpi `0x12c` (300) op offset 16 en 20.
 
 - Na 180° draaien stond de pagina **op zijn kop**: bij deze scanner en deze manier van invoeren komen de pagina's dus rechtop binnen (anders dan ScanSnack meldt; mogelijk hangt het af van hoe het papier ingelegd wordt). Draaien staat daarom standaard uit (`AIRSCAP_IX1500_ROTATE=180` zet het aan). Er zat nog een achtergrondrand om het papier; bijsnijden is toegevoegd (`AIRSCAP_IX1500_CROP`, standaard aan).
+
+### 11.7 Eigen gebruiker "AirScap" (claim)
+
+Op verzoek van de gebruiker gebouwd, zodat AirScap niet meer de ScanSnap Home-identiteit hoeft te lenen. Alleen actief met `AIRSCAP_IX1500_CLAIM=true` en zonder `AIRSCAP_HOST_ID`/`AIRSCAP_USER_ID`.
+
+- AirScap maakt een eigen identiteit (`/data/ssnr-identity.json`: willekeurig host-ID, gebruikers-ID, MAC van de NAS, naam `AIRSCAP_IX1500_NAME`, standaard "AirScap").
+- Vóór elke sessie leest AirScap alleen (`0x13`, `0x0100`): staat het niet in de gebruikerslijst, dan volgt de claim; staat een andere gebruiker op het scherm geselecteerd, dan stuurt het géén `RESERVE` en kijkt het 5 s later opnieuw. `ffff…`/`0000…` als selectie telt als "onbekend" (zie §11.6).
+- Claim: `RESERVE` modus 5 → `0x0100` (kopie naar `/data/ix1500-users-backup-<tijd>.json`) → `0x0110` met de lijst ongewijzigd en in dezelfde volgorde plus de eigen gebruiker (icoon 9, kleur 2) en één profiel (sjabloon van ScanSnack, MIT; naam = gebruikersnaam) → aanmelden → altijd afsluiten met `0x30` → `0x12` → `RESERVE` modus 0. JSON-sleutels houden hun volgorde.
+- Daarna moet de gebruiker "AirScap" op het aanraakscherm kiezen.
+- Getest tegen de nepscanner (volgorde, back-up, lijst en volgorde, profiel-ID hergebruikt bij een tweede claim); nog niet tegen de echte scanner.

@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"time"
 
 	"github.com/mzyy94/airscap/internal/ssnr"
 	"github.com/mzyy94/airscap/internal/vens"
@@ -21,6 +24,11 @@ var (
 	IX1500Rotate180 = false
 	// IX1500Crop crops pages to the paper (the scanner sends the whole scan area).
 	IX1500Crop = true
+	// IX1500Claim lets AirScap add itself as a user on the scanner when it is
+	// not one yet. That writes to the scanner; set from AIRSCAP_IX1500_CLAIM.
+	IX1500Claim = false
+	// IX1500BackupDir receives a copy of the scanner's user list before a claim.
+	IX1500BackupDir = ""
 )
 
 var errSSNRNoESCL = errors.New("AirScan/eSCL scanning is not supported for the iX1500 yet; use the web UI or the scanner's touch panel")
@@ -40,6 +48,38 @@ func (s *Scanner) isSSNR() bool {
 	return s.format == "ssNR" && s.ix != nil
 }
 
+// UseSSNRBorrowedIdentity marks the identity as an existing user taken from
+// elsewhere (ScanSnap Home); AirScap never claims with it.
+func (s *Scanner) UseSSNRBorrowedIdentity(id ssnr.Identity) {
+	s.UseSSNRIdentity(id)
+	s.mu.Lock()
+	s.ssnrBorrowed = true
+	s.mu.Unlock()
+}
+
+var lastSelectHint time.Time
+
+func (s *Scanner) logSelectHint(err error) {
+	if time.Since(lastSelectHint) < 5*time.Minute {
+		slog.Debug("iX1500 waiting for panel selection", "err", err)
+		return
+	}
+	lastSelectHint = time.Now()
+	slog.Warn("iX1500: waiting until this user is selected on the touch panel", "err", err)
+}
+
+func backupUsers(b []byte) {
+	if IX1500BackupDir == "" {
+		return
+	}
+	path := filepath.Join(IX1500BackupDir, "ix1500-users-backup-"+time.Now().Format("20060102-150405")+".json")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		slog.Warn("could not save the scanner's user list", "err", err)
+		return
+	}
+	slog.Info("saved the scanner's user list before changing it", "path", path)
+}
+
 func (s *Scanner) connectSSNR(ctx context.Context) error {
 	s.mu.Lock()
 	if s.ix == nil {
@@ -49,6 +89,8 @@ func (s *Scanner) connectSSNR(ctx context.Context) error {
 			return errors.New("iX1500 found, but no host identity is configured (AIRSCAP_HOST_ID and AIRSCAP_USER_ID)")
 		}
 		s.ix = ssnr.NewDevice(s.host, *s.ssnrIdent)
+		s.ix.AllowClaim = IX1500Claim && !s.ssnrBorrowed
+		s.ix.Backup = backupUsers
 		if s.name == "" {
 			s.name = "ScanSnap iX1500"
 		}
@@ -61,6 +103,12 @@ func (s *Scanner) connectSSNR(ctx context.Context) error {
 	if err := ix.Connect(ctx); err != nil {
 		var rej *ssnr.RegisterError
 		switch {
+		case errors.Is(err, ssnr.ErrOtherUserSelected):
+			// Only read-only commands were sent; check again on the next round.
+			s.logSelectHint(err)
+			return fmt.Errorf("iX1500: %w", err)
+		case errors.Is(err, ssnr.ErrNotAUser):
+			s.blockRetry("this host is not a user on the scanner; set AIRSCAP_IX1500_CLAIM=true to add it, or use AIRSCAP_HOST_ID and AIRSCAP_USER_ID")
 		case errors.Is(err, ssnr.ErrNotSelected):
 			s.blockRetry("the user of this host ID is not selected on the touch panel (RESERVE -7)")
 		case errors.Is(err, ssnr.ErrPairingMode):

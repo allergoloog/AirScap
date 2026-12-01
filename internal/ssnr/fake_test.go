@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"net"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -48,6 +51,8 @@ type fakeScanner struct {
 	commands   []string
 	selectedID string
 	sheets     int
+	usersJSON  string // overrides the default users reply
+	setPayload string // last 0x0110 payload
 }
 
 func newFake(t *testing.T, hostID [8]byte) *fakeScanner {
@@ -125,8 +130,14 @@ func (f *fakeScanner) handleCtl(c net.Conn) {
 		body := make([]byte, 64)
 		copy(body, "iX1500-TEST")
 		c.Write(serverFrame(0, body))
+	case CmdState:
+		f.log("0x30")
+		c.Write(serverFrame(0, make([]byte, 4)))
+	case CmdUnknown12:
+		f.log("0x12")
+		c.Write(serverFrame(0, nil))
 	case CmdRegister:
-		f.log("0x11")
+		f.log(fmt.Sprintf("0x11:%d", binary.BigEndian.Uint32(req[36:])))
 		r := serverFrame(0, []byte{0x01, 0, 0, 0})
 		binary.BigEndian.PutUint32(r[8:], f.regStatus)
 		r[12] = 0
@@ -137,10 +148,19 @@ func (f *fakeScanner) handleCtl(c net.Conn) {
 		case SubGetUsers:
 			f.log("users")
 			js := `{"conn_user":{"select":{"id":"` + hexID(f.hostID) + `","kind":1},"users":[{"host_id":"` + hexID(f.hostID) + `","name":"PC"}]},"profiles":[{"prof_id":"P1","prof_name":"Scan","user_id":"00000000000000000000000000000001"}],"version":3}`
+			if f.usersJSON != "" {
+				js = f.usersJSON
+			}
 			c.Write(serverJSON(sub, []byte(js)))
 		default:
 			if sub == SubAnnounce {
 				f.log("announce")
+			}
+			if sub == SubSetProfiles {
+				f.log("set")
+				f.mu.Lock()
+				f.setPayload = string(req[52:])
+				f.mu.Unlock()
 			}
 			if sub == SubSelectProfile {
 				f.log("select")
@@ -246,7 +266,7 @@ func TestSessionAndScanAgainstFake(t *testing.T) {
 	got := f.commands
 	sel := f.selectedID
 	f.mu.Unlock()
-	want := []string{"0x13", "users", "announce", "0x11", "users", "select", "d5", "d8", "e9", "d4", "e0", "e0", "d6"}
+	want := []string{"0x13", "users", "0x13", "users", "announce", "0x11:0", "users", "select", "d5", "d8", "e9", "d4", "e0", "e0", "d6"}
 	if len(got) != len(want) {
 		t.Fatalf("commands %v, want %v", got, want)
 	}
@@ -364,5 +384,93 @@ func TestProcessPageNoop(t *testing.T) {
 	out, w, h, err := ProcessPage(b.Bytes(), PageOptions{})
 	if err != nil || !bytes.Equal(out, b.Bytes()) || w != 10 || h != 6 {
 		t.Errorf("noop changed the page: %v %dx%d", err, w, h)
+	}
+}
+
+const otherUsers = `{"conn_user":{"select":{"id":"aaaaaaaaaaaaaaaa","kind":1},"users":[{"host_id":"aaaaaaaaaaaaaaaa","name":"PC","icon_id":3}]},"profiles":[{"prof_id":"P1","prof_name":"Scan to Paperless","user_id":"BBBB","disp_order":4}],"version":3}`
+
+func TestNotAUserWithoutClaim(t *testing.T) {
+	id := testIdentity(t)
+	f := newFake(t, id.HostID)
+	f.usersJSON = otherUsers
+	d := &Device{ctl: fakeControl(f, id)}
+	if err := d.Connect(context.Background()); !errors.Is(err, ErrNotAUser) {
+		t.Fatalf("err = %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.commands {
+		if strings.HasPrefix(c, "0x11") || c == "set" {
+			t.Errorf("sent %s without permission to claim", c)
+		}
+	}
+}
+
+func TestClaimAddsUser(t *testing.T) {
+	id := testIdentity(t)
+	id.Name = "AirScap"
+	f := newFake(t, id.HostID)
+	f.usersJSON = otherUsers
+	var backup []byte
+	d := &Device{ctl: fakeControl(f, id), AllowClaim: true, Backup: func(b []byte) { backup = b }}
+	err := d.Connect(context.Background())
+	if !errors.Is(err, ErrOtherUserSelected) {
+		t.Fatalf("err = %v", err)
+	}
+	f.mu.Lock()
+	got, payload := strings.Join(f.commands, " "), f.setPayload
+	f.mu.Unlock()
+	if want := "0x13 users 0x11:5 users set announce 0x30 0x12 0x11:0"; got != want {
+		t.Errorf("commands %q, want %q", got, want)
+	}
+	if !strings.Contains(string(backup), "Scan to Paperless") {
+		t.Error("no backup of the user list")
+	}
+	var p struct {
+		ConnUser struct {
+			Users  []map[string]any `json:"users"`
+			Select map[string]any   `json:"select"`
+		} `json:"conn_user"`
+		Profiles []map[string]any `json:"profiles"`
+	}
+	if err := json.Unmarshal([]byte(payload), &p); err != nil {
+		t.Fatalf("payload: %v\n%s", err, payload)
+	}
+	if len(p.ConnUser.Users) != 2 || p.ConnUser.Users[0]["name"] != "PC" || p.ConnUser.Users[0]["icon_id"] != 3.0 ||
+		p.ConnUser.Users[1]["host_id"] != id.HostIDHex() || p.ConnUser.Users[1]["name"] != "AirScap" {
+		t.Errorf("users %v", p.ConnUser.Users)
+	}
+	if p.ConnUser.Select["id"] != "aaaaaaaaaaaaaaaa" {
+		t.Errorf("selection changed: %v", p.ConnUser.Select)
+	}
+	if len(p.Profiles) != 2 || p.Profiles[0]["prof_id"] != "P1" {
+		t.Fatalf("profiles %v", p.Profiles)
+	}
+	own := p.Profiles[1]
+	if own["user_id"] != id.UserID || own["prof_name"] != "AirScap" || own["disp_order"] != 5.0 || own["scan_info"] == nil {
+		t.Errorf("own profile %v", own)
+	}
+	if !strings.Contains(payload, `"conn_user" : {`) {
+		t.Errorf("payload not formatted like ScanSnap Home: %.80s", payload)
+	}
+}
+
+func TestClaimPayloadReplacesInPlace(t *testing.T) {
+	id := testIdentity(t)
+	cur := `{"conn_user":{"users":[{"host_id":"` + id.HostIDHex() + `","name":"old"},{"host_id":"aaaaaaaaaaaaaaaa","name":"PC"}],"select":{"id":"aaaaaaaaaaaaaaaa","kind":1}},"version":3,"profiles":[{"prof_id":"MINE","user_id":"` + id.UserID + `"}]}`
+	p, err := ClaimPayload([]byte(cur), id, "10.0.0.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(p)
+	s := string(b)
+	if strings.Index(s, id.HostIDHex()) > strings.Index(s, "aaaaaaaaaaaaaaaa") || strings.Contains(s, `"old"`) {
+		t.Errorf("own user not replaced in place: %s", s)
+	}
+	if strings.Count(s, `"prof_id":"MINE"`) != 1 {
+		t.Errorf("own profile ID not reused: %s", s)
+	}
+	if _, err := ClaimPayload([]byte(`{"conn_user":{"users":[]}}`), id, ""); err == nil {
+		t.Error("reply without select accepted")
 	}
 }
