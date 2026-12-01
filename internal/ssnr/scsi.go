@@ -187,10 +187,18 @@ func (c *Channel) Checked(cdb, out []byte, inLen int) (Response, error) {
 	return r, nil
 }
 
+// Fixed CDBs as ScanSnap Home sends them (10-byte CDBs: allocation length in bytes 7–8).
+var (
+	cdbInquiry        = []byte{0x12, 0, 0, 0, 0x60, 0}
+	cdbInquiryVPDf0   = []byte{0x12, 0x01, 0xf0, 0, 0x90, 0}
+	cdbE7             = []byte{0xe7, 0, 0x01, 0, 0, 0, 0, 0x0c, 0, 0}
+	cdbHardwareStatus = []byte{0xc2, 0, 0, 0, 0, 0, 0, 0x30, 0, 0}
+)
+
 // HardwareStatus sends C2 (0x30 bytes). Data offset 3 bit 7: feeder empty;
 // offset 16: state; offsets 32–39: host ID of the user selected on the panel.
 func (c *Channel) HardwareStatus() ([]byte, error) {
-	r, err := c.Checked([]byte{0xc2, 0, 0, 0, 0, 0, 0, 0, 0x30, 0}, nil, 0x30)
+	r, err := c.Checked(cdbHardwareStatus, nil, 0x30)
 	if err != nil {
 		return nil, err
 	}
@@ -210,13 +218,13 @@ func (c *Channel) LastStatus() []byte {
 // OpenSession sends ScanSnap Home's first commands on a new connection:
 // INQUIRY, INQUIRY VPD f0, E7, C2. Contents are not evaluated.
 func (c *Channel) OpenSession() error {
-	if _, err := c.Checked([]byte{0x12, 0, 0, 0, 0x60, 0}, nil, 0x60); err != nil {
+	if _, err := c.Checked(cdbInquiry, nil, 0x60); err != nil {
 		return fmt.Errorf("inquiry: %w", err)
 	}
-	if _, err := c.Checked([]byte{0x12, 0x01, 0xf0, 0, 0x90, 0}, nil, 0x90); err != nil {
+	if _, err := c.Checked(cdbInquiryVPDf0, nil, 0x90); err != nil {
 		return fmt.Errorf("inquiry vpd f0: %w", err)
 	}
-	if _, err := c.Checked([]byte{0xe7, 0, 0x01, 0, 0, 0, 0, 0, 0x0c, 0}, nil, 0x0c); err != nil {
+	if _, err := c.Checked(cdbE7, nil, 0x0c); err != nil {
 		return fmt.Errorf("e7: %w", err)
 	}
 	if _, err := c.HardwareStatus(); err != nil {
