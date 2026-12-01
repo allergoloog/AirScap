@@ -482,3 +482,4 @@ Met de ScanSnap Home-identiteit (`AIRSCAP_HOST_ID` + `AIRSCAP_USER_ID`), ScanSna
 - Scan: `0x0100` (antwoord ~7 kB JSON) → profiel "Scan to Paperless" gekozen (eigen gebruiker) → `D5 D8 E9 D4 03 E0`, dan voor- en achterkant om en om in blokken van 128 kB, beide eindigend met CHECK CONDITION + EOM → beeldinfo → `E0` geeft "geen papier" → `D6`. Eén vel kleur/300 in ~16 s. PDF naar Paperless-ngx geüpload.
 - Beeldinfo bij kleur/300: breedte `0xa30`, max. hoogte `0x1130`, hoogte `0xe60`, dpi `0x12c` (300) op offset 16 en 20.
 
+- Na 180° draaien stond de pagina **op zijn kop**: bij deze scanner en deze manier van invoeren komen de pagina's dus rechtop binnen (anders dan ScanSnack meldt; mogelijk hangt het af van hoe het papier ingelegd wordt). Draaien staat daarom standaard uit (`AIRSCAP_IX1500_ROTATE=180` zet het aan). Er zat nog een achtergrondrand om het papier; bijsnijden is toegevoegd (`AIRSCAP_IX1500_CROP`, standaard aan).

@@ -311,3 +311,58 @@ func TestRotate180(t *testing.T) {
 		t.Errorf("not rotated: top %x bottom %x", top, bottom)
 	}
 }
+
+func TestPaperBox(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 640, 760))
+	paper := image.Rect(80, 40, 560, 700)
+	for y := 0; y < 760; y++ {
+		for x := 0; x < 640; x++ {
+			v := uint8(238)
+			p := image.Pt(x, y)
+			if p.In(paper) {
+				v = 252
+				if x < paper.Min.X+3 || y < paper.Min.Y+3 {
+					v = 225 // shadow at the edge
+				}
+				if y%20 < 3 && x > 150 && x < 450 {
+					v = 30 // text lines
+				}
+			}
+			img.Pix[y*img.Stride+x] = v
+		}
+	}
+	box, ok := PaperBox(img)
+	if !ok {
+		t.Fatal("paper not found")
+	}
+	if d := box.Min.Sub(paper.Min); abs(d.X) > 12 || abs(d.Y) > 12 || abs(box.Max.X-paper.Max.X) > 12 || abs(box.Max.Y-paper.Max.Y) > 12 {
+		t.Errorf("box %v, paper %v", box, paper)
+	}
+	if box.Min.X < paper.Min.X || box.Min.Y < paper.Min.Y || box.Max.X > paper.Max.X || box.Max.Y > paper.Max.Y {
+		t.Errorf("box %v reaches outside the paper %v", box, paper)
+	}
+
+	flat := image.NewGray(image.Rect(0, 0, 200, 200))
+	for i := range flat.Pix {
+		flat.Pix[i] = 240
+	}
+	if _, ok := PaperBox(flat); ok {
+		t.Error("crop found on a flat image")
+	}
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func TestProcessPageNoop(t *testing.T) {
+	var b bytes.Buffer
+	jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 10, 6)), nil)
+	out, w, h, err := ProcessPage(b.Bytes(), PageOptions{})
+	if err != nil || !bytes.Equal(out, b.Bytes()) || w != 10 || h != 6 {
+		t.Errorf("noop changed the page: %v %dx%d", err, w, h)
+	}
+}

@@ -14,6 +14,15 @@ import (
 // its API; these helpers route calls to an ssnr.Device when discovery
 // reported an ssNR scanner. The iX500 (VENS) path is unchanged.
 
+// Page post-processing for the iX1500, set from main.
+var (
+	// IX1500Rotate180 turns pages by 180°. ScanSnack saw upside-down pages;
+	// in the first AirScap test the pages came upright, so it is off by default.
+	IX1500Rotate180 = false
+	// IX1500Crop crops pages to the paper (the scanner sends the whole scan area).
+	IX1500Crop = true
+)
+
 var errSSNRNoESCL = errors.New("AirScan/eSCL scanning is not supported for the iX1500 yet; use the web UI or the scanner's touch panel")
 
 // UseSSNRIdentity sets the host identity used for ssNR scanners (iX1500).
@@ -88,12 +97,13 @@ func (s *Scanner) scanSSNR(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.
 			if len(img) == 0 {
 				continue
 			}
-			rot, err := ssnr.Rotate180JPEG(img, 90)
+			out, w, h, err := ssnr.ProcessPage(img, ssnr.PageOptions{Crop: IX1500Crop, Rotate180: IX1500Rotate180, Quality: 90})
 			if err != nil {
-				slog.Warn("could not rotate page, keeping it as delivered", "err", err)
-				rot = img
+				slog.Warn("could not process page, keeping it as delivered", "err", err)
+				out, w, h = img, 0, 0
 			}
-			p := vens.Page{Sheet: sheet, Side: side, JPEG: rot}
+			p := vens.Page{Sheet: sheet, Side: side, JPEG: out,
+				PixelSize: &vens.PixelSizeInfo{XPixels: w, YPixels: h, XRes: st.DPI, YRes: st.DPI}}
 			pages = append(pages, p)
 			if onPage != nil {
 				onPage(p)
