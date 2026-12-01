@@ -144,11 +144,14 @@ func (c *Channel) Command(cdb, out []byte, inLen int) (Response, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.conn.SetDeadline(time.Now().Add(c.timeout))
-	trace(fmt.Sprintf("-> scsi %x", cdb), f)
+	quiet := cdb[0] == 0xc2 // status polling
+	if !quiet {
+		trace(fmt.Sprintf("-> scsi %x", cdb), f)
+	}
 	if _, err := c.conn.Write(f); err != nil {
 		return Response{}, err
 	}
-	r, err := readFrame(c.conn)
+	r, err := readFrameQuiet(c.conn, quiet)
 	if err != nil {
 		return Response{}, err
 	}
