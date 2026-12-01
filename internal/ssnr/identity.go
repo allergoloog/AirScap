@@ -41,10 +41,11 @@ func ParseHostID(s string) ([8]byte, error) {
 	return id, nil
 }
 
-// ParseUserID checks a user ID (32 hex characters, a GUID without dashes)
-// and returns it in upper case.
+// ParseUserID checks a user ID (32 hex characters, a GUID without dashes).
+// The case is kept: the scanner may compare it as text, and ScanSnap Home
+// sends it as stored in its registry.
 func ParseUserID(s string) (string, error) {
-	s = strings.ToUpper(strings.ReplaceAll(strings.Trim(strings.TrimSpace(s), "{}"), "-", ""))
+	s = strings.ReplaceAll(strings.Trim(strings.TrimSpace(s), "{}"), "-", "")
 	if b, err := hex.DecodeString(s); err != nil || len(b) != 16 {
 		return "", fmt.Errorf("user ID must be 32 hex characters")
 	}

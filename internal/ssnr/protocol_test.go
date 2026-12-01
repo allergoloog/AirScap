@@ -192,7 +192,7 @@ func TestIdentityFile(t *testing.T) {
 	if err != nil || b != a {
 		t.Errorf("reloaded %+v, %v", b, err)
 	}
-	if u, err := ParseUserID("{a1b2c3d4-0000-4000-8000-000000000001}"); err != nil || u != "A1B2C3D4000040008000000000000001" {
+	if u, err := ParseUserID("{a1b2c3d4-0000-4000-8000-000000000001}"); err != nil || u != "a1b2c3d4000040008000000000000001" {
 		t.Errorf("ParseUserID %q %v", u, err)
 	}
 }
