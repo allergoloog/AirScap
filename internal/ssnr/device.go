@@ -145,6 +145,12 @@ func (d *Device) Close() {
 	if d.sess != nil {
 		d.sess.Close()
 		d.sess = nil
+		// Unregister, so the scanner frees the session now instead of after
+		// its time-out (about 90 s). Seen live: after a container restart the
+		// old session's time-out also killed the new session. 0x12 is the
+		// command that ends pairing mode; panelbeater uses it to unregister.
+		d.ctl.Cmd12()
+		slog.Info("iX1500: session closed and unregistered")
 	}
 }
 

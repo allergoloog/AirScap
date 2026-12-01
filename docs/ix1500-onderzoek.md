@@ -559,3 +559,9 @@ Scanner net aangezet, ScanSnap Home uit, `AIRSCAP_IX1500_CLAIM=true`, geen compu
 
 Eigen identiteit, lege gebruikerslijst, gebruikers-ID van de profielen overgenomen: knop op het aanraakscherm gaf een gewone `0x01`-melding, profiel "Scan to Paperless" (`own=true`), dubbelzijdig 300 dpi kleur, 2 vellen. Resultaat in Paperless-ngx: 3 pagina's (lege achterkant weggelaten), rechtop, bijgesneden tot precies A4 (2480 × 3500 à 3508 pixels), randen overal papier (helderheid 249–255), recht. Rechtzetten mat 0° (vel recht ingevoerd). Niets uit Windows gehaald, niets naar de scanner geschreven.
 - Web-UI: in het voorbeeldvenster staat nu een knop om de gescande pagina's naar de bestemming van de scanknop te sturen (map, FTP of Paperless), met hetzelfde bestandsformaat en dezelfde OCR-instelling. AirScap bewaart alleen het laatste voorbeeld, 30 minuten, en verstuurt het maar één keer. Geldt ook voor de iX500.
+
+### 11.11 Herstart van de container (1 december 2026)
+
+- Na "Re-pull" antwoordde de scanner ~50 s lang op zoekverzoeken met pakketjes van 12 bytes in plaats van de gewone 144 bytes (de oude sessie liep nog). Daarna ging de nieuwe sessie open, maar ~95 s na de herstart (dus bij de time-out van de oude sessie) werd de besturingspoort even onbereikbaar, gaf `0x0610` (profiel kiezen) `fffffffe` (-2) en verbrak de scanner de verbinding. Een knopscan (grijs) in dat venster mislukte; AirScap verbond daarna vanzelf opnieuw. De mislukking had dus niets met grijs te maken.
+- Aanpassing: bij afsluiten (en bij het opgeven van een verbroken sessie) stuurt AirScap `0x12` met `00 00 00 01` in het extra-veld, zoals bij het afsluiten van de koppelstand, om zich af te melden (panelbeater gebruikt dit als "unregister"). Verwachting: na een herstart geen hangende oude sessie meer. Nog niet bevestigd.
+- De 12-byte-antwoorden worden nu in hex gelogd (debug), om ze later te kunnen duiden.
