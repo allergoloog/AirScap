@@ -129,8 +129,16 @@ func ClaimPayload(current []byte, id Identity, hostIP string) (object, error) {
 		return nil, fmt.Errorf("users reply: %w", err)
 	}
 	var conn object
-	if err := json.Unmarshal(top.get("conn_user"), &conn); err != nil || conn.get("select") == nil {
-		return nil, errors.New("users reply has no conn_user.select; is a computer selected on the touch panel?")
+	if err := json.Unmarshal(top.get("conn_user"), &conn); err != nil {
+		return nil, errors.New("users reply has no conn_user")
+	}
+	// With no computer chosen on the touch panel the reply has no "select"
+	// (seen after switching the scanner on, with ScanSnap Home off). The
+	// write must carry one; point it at ourselves, as panelbeater does
+	// successfully in that case. An existing selection is never changed.
+	sel := conn.get("select")
+	if sel == nil {
+		sel, _ = json.Marshal(map[string]any{"id": id.HostIDHex(), "kind": 1})
 	}
 	var users []json.RawMessage
 	if err := json.Unmarshal(conn.get("users"), &users); err != nil {
@@ -208,7 +216,7 @@ func ClaimPayload(current []byte, id Identity, hostIP string) (object, error) {
 
 	var newConn object
 	newConn.set("users", users)
-	newConn.set("select", conn.get("select"))
+	newConn.set("select", sel)
 	version := top.get("version")
 	if version == nil {
 		version = json.RawMessage("3")
