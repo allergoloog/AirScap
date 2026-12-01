@@ -406,6 +406,23 @@ func TestNotAUserWithoutClaim(t *testing.T) {
 	}
 }
 
+// With no computer selected on the panel the reply has no "select"; the
+// claim must not enter pairing mode then (seen on the real scanner).
+func TestClaimNeedsPanelSelection(t *testing.T) {
+	id := testIdentity(t)
+	f := newFake(t, id.HostID)
+	f.usersJSON = `{"conn_user":{"users":[{"host_id":"aaaaaaaaaaaaaaaa","name":"PC"}]},"profiles":[],"version":3}`
+	d := &Device{ctl: fakeControl(f, id), AllowClaim: true}
+	if err := d.Connect(context.Background()); !errors.Is(err, ErrNoneSelected) {
+		t.Fatalf("err = %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if got := strings.Join(f.commands, " "); got != "0x13 users" {
+		t.Errorf("commands %q, want only the read-only ones", got)
+	}
+}
+
 func TestClaimAddsUser(t *testing.T) {
 	id := testIdentity(t)
 	id.Name = "AirScap"

@@ -236,7 +236,7 @@ func (u *Users) IsUser(id Identity) bool {
 // SelectedIs reports whether the panel selection is this host. ok is false
 // if the reply does not say (missing or unparsable selection).
 func (u *Users) SelectedIs(id Identity) (is, ok bool) {
-	if u == nil {
+	if u == nil || u.ConnUser.Select == nil {
 		return false, false
 	}
 	hid, err := ParseHostID(u.ConnUser.Select.ID)

@@ -62,6 +62,13 @@ var (
 	// ErrOtherUserSelected: the touch panel has another user selected. Only
 	// read-only commands were sent; it is safe to check again later.
 	ErrOtherUserSelected = errors.New("another user is selected on the scanner's touch panel")
+	// ErrNoneSelected: no computer is selected on the touch panel, so the
+	// user list cannot be written (the write must repeat the selection).
+	// Only read-only commands were sent; it is safe to check again later.
+	ErrNoneSelected = errors.New("no computer is selected on the scanner's touch panel")
+	// ErrClaimFailed: adding this host as a user failed after pairing mode
+	// was entered. Do not repeat automatically.
+	ErrClaimFailed = errors.New("adding this host as a user failed")
 )
 
 // checkUser reads the user list (0x13, 0x0100: read-only) before a session
@@ -79,12 +86,17 @@ func (d *Device) checkUser() error {
 		if !d.AllowClaim {
 			return ErrNotAUser
 		}
+		// The write has to carry the current panel selection; without one
+		// the scanner cannot accept it. Check before entering pairing mode.
+		if users.ConnUser.Select == nil {
+			return ErrNoneSelected
+		}
 		hostIP, err := LocalIPFor(d.ctl.IP)
 		if err != nil {
 			return err
 		}
 		if err := d.ctl.Claim(hostIP, d.Backup); err != nil {
-			return fmt.Errorf("add user: %w", err)
+			return fmt.Errorf("%w: %w", ErrClaimFailed, err)
 		}
 		return fmt.Errorf("%w: select %q there", ErrOtherUserSelected, d.ctl.Ident.Name)
 	}

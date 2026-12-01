@@ -260,8 +260,10 @@ type Profile struct {
 // Users is the reply of SubGetUsers.
 type Users struct {
 	ConnUser struct {
-		Users  []User `json:"users"`
-		Select struct {
+		Users []User `json:"users"`
+		// Select is the user chosen on the touch panel. It is missing when
+		// no computer is selected there (seen after switching the scanner on).
+		Select *struct {
 			ID   string `json:"id"` // host ID of the user selected on the panel
 			Kind int    `json:"kind"`
 		} `json:"select"`

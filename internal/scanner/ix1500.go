@@ -107,6 +107,12 @@ func (s *Scanner) connectSSNR(ctx context.Context) error {
 			// Only read-only commands were sent; check again on the next round.
 			s.logSelectHint(err)
 			return fmt.Errorf("iX1500: %w", err)
+		case errors.Is(err, ssnr.ErrNoneSelected):
+			// Read-only so far: check again later without pairing.
+			s.logSelectHint(fmt.Errorf("%w; to add this host as a user, first select any computer on the touch panel (for example the ScanSnap Home user)", err))
+			return fmt.Errorf("iX1500: %w", err)
+		case errors.Is(err, ssnr.ErrClaimFailed):
+			s.blockRetry(err.Error() + "; restart AirScap to try again")
 		case errors.Is(err, ssnr.ErrNotAUser):
 			s.blockRetry("this host is not a user on the scanner; set AIRSCAP_IX1500_CLAIM=true to add it, or use AIRSCAP_HOST_ID and AIRSCAP_USER_ID")
 		case errors.Is(err, ssnr.ErrNotSelected):
