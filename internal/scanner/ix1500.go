@@ -150,7 +150,7 @@ func (s *Scanner) scanSSNR(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.
 			if len(img) == 0 {
 				continue
 			}
-			out, w, h, err := ssnr.ProcessPage(img, ssnr.PageOptions{Crop: IX1500Crop, Deskew: IX1500Deskew, Rotate180: IX1500Rotate180, Quality: 90})
+			out, w, h, err := ssnr.ProcessPage(img, ssnr.PageOptions{Crop: IX1500Crop, Deskew: IX1500Deskew, Gray: !st.Color, Rotate180: IX1500Rotate180, Quality: 90})
 			if err != nil {
 				slog.Warn("could not process page, keeping it as delivered", "err", err)
 				out, w, h = img, 0, 0

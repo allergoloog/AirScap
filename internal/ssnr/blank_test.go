@@ -73,3 +73,28 @@ func TestBlankSides(t *testing.T) {
 		t.Error("undecodable data called blank")
 	}
 }
+
+func TestProcessPageGray(t *testing.T) {
+	src := image.NewYCbCr(image.Rect(0, 0, 64, 48), image.YCbCrSubsampleRatio420)
+	for i := range src.Y {
+		src.Y[i] = uint8(i)
+	}
+	for i := range src.Cb {
+		src.Cb[i], src.Cr[i] = 60, 200 // strongly coloured
+	}
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, src, &jpeg.Options{Quality: 95}); err != nil {
+		t.Fatal(err)
+	}
+	out, w, h, err := ProcessPage(b.Bytes(), PageOptions{Gray: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := jpeg.Decode(bytes.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := img.(*image.Gray); !ok || w != 64 || h != 48 {
+		t.Errorf("got %T %dx%d, want a 64x48 gray image", img, w, h)
+	}
+}
