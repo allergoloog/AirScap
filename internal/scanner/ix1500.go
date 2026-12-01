@@ -112,7 +112,7 @@ func (s *Scanner) connectSSNR(ctx context.Context) error {
 		case errors.Is(err, ssnr.ErrNotSelected):
 			s.blockRetry("the user of this host ID is not selected on the touch panel (RESERVE -7)")
 		case errors.Is(err, ssnr.ErrPairingMode):
-			s.blockRetry("the scanner is in pairing mode (RESERVE -4); switch it off and on")
+			s.blockRetry("the scanner refuses network registration (RESERVE -4): a USB cable is attached, or it is stuck in pairing mode; unplug the cable or switch it off and on")
 		case errors.As(err, &rej):
 			s.blockRetry(err.Error())
 		}
@@ -149,6 +149,14 @@ func (s *Scanner) scanSSNR(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.
 			if err != nil {
 				slog.Warn("could not process page, keeping it as delivered", "err", err)
 				out, w, h = img, 0, 0
+			}
+			if side == 1 && cfg.BlankPageRemoval {
+				blank, ink := ssnr.IsBlankJPEG(out, st.DPI)
+				slog.Debug("iX1500 reverse side", "sheet", sheet, "ink_fraction", ink, "blank", blank)
+				if blank {
+					slog.Info("dropping blank reverse side", "sheet", sheet, "ink_fraction", ink)
+					continue
+				}
 			}
 			p := vens.Page{Sheet: sheet, Side: side, JPEG: out,
 				PixelSize: &vens.PixelSizeInfo{XPixels: w, YPixels: h, XRes: st.DPI, YRes: st.DPI}}

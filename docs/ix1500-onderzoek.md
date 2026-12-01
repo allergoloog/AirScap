@@ -493,3 +493,39 @@ Op verzoek van de gebruiker gebouwd, zodat AirScap niet meer de ScanSnap Home-id
 - Claim: `RESERVE` modus 5 → `0x0100` (kopie naar `/data/ix1500-users-backup-<tijd>.json`) → `0x0110` met de lijst ongewijzigd en in dezelfde volgorde plus de eigen gebruiker (icoon 9, kleur 2) en één profiel (sjabloon van ScanSnack, MIT; naam = gebruikersnaam) → aanmelden → altijd afsluiten met `0x30` → `0x12` → `RESERVE` modus 0. JSON-sleutels houden hun volgorde.
 - Daarna moet de gebruiker "AirScap" op het aanraakscherm kiezen.
 - Getest tegen de nepscanner (volgorde, back-up, lijst en volgorde, profiel-ID hergebruikt bij een tweede claim); nog niet tegen de echte scanner.
+
+## 12. Externe bron: panelbeater (gevonden 1 december 2026)
+
+[panelbeater](https://github.com/appositeit/panelbeater) is een Python-daemon (GPL-2.0-or-later) die de aanraakknop van de iX1500 onder Linux laat werken, via wifi of USB. Eigen opnames van ScanSnap Home, getest op een iX1500. Omdat de licentie GPL is, neemt AirScap (MIT) **geen code** over, alleen protocolfeiten in eigen woorden en code. De beschrijving staat in hun `docs/PROTOCOL.md`.
+
+### 12.1 Wat overeenkomt met ScanSnack en AirScap
+
+- Poorten, kop van 16 bytes (`ssNR`), de scanner groet eerst, één verzoek per verbinding op 53219.
+- `RESERVE` (`0x11`): de waarde op body-offset 4 (bij hen "intent") is onze modus. Modus 0 alleen voor het host-ID dat de scanner als het zijne ziet (anders -7); modus 5 voor elk host-ID en nodig om de gebruikerslijst te schrijven. Modus 5 laat het scherm "Bezig…" tonen; niet herhalen.
+- De lijst schrijven vervangt de hele lijst: lezen, jezelf toevoegen, alles terugsturen. `select` en profielen van anderen kan een host niet wijzigen; de gebruiker kiest op het scherm.
+- `host_id` (16 hex) bedenkt de host zelf. Na een fabrieksreset en opnieuw koppelen kwam hetzelfde host-ID terug.
+- Ze zien geen beveiliging: wie TCP 53219 bereikt, kan zich toevoegen.
+
+### 12.2 Nieuw voor AirScap
+
+- **Zoeken:** de iX1500 antwoordt op unicast, **niet op broadcast** (ook niet 255.255.255.255). Een broadcast-terugval (idee uit ferriscan) heeft dus geen zin.
+- **`RESERVE` -4:** bij hen betekent -4 dat er een **USB-kabel** aan de scanner zit; zolang die erin zit weigert de scanner aanmelden via het netwerk. ScanSnack ziet -4 ook als de scanner in de koppelstand blijft hangen. De foutmelding in AirScap noemt nu beide oorzaken.
+- **Knopmeldingen op UDP 55265:** alleen opdracht `0x01` is een druk op de knop. Ook `0x10` en `0x11` komen op die poort binnen; die zijn geen knopdruk (bij hen gevolgd door een mislukte scan en een herstart van de scanner). AirScap accepteert al alleen `0x01`.
+- **C2-status:** byte 4 bit 0 = scanknop ingedrukt (ongeveer een halve seconde), byte 4 bit 7 = scanner slaapt. Mogelijke reserve als een UDP-melding verloren gaat. Nog niet gebruikt.
+- **Afmelden:** `0x12` met de MAC en `0x01` op offset 11 van hun payload (in onze kop: het 4-bytes "extra"-veld = `00 00 00 01`). Volgens hen houdt een open registratie de scanner bezet tot een time-out. Mogelijk korter wachten na een herstart van AirScap als we bij afsluiten afmelden. Niet getest; zou een nieuw soort bericht zijn.
+- **Lege achterkanten:** gemiddelde helderheid werkt niet (blanco papier telt al als een paar procent donker). Tel de pixels die echt inkt zijn, na een rand van een kwart inch weg te laten (schaduw van de invoer). Een lege kant geeft dan vrijwel 0. AirScap doet dit nu voor de achterkant bij dubbelzijdig scannen, als blanco pagina's verwijderen aan staat (`BlankPageRemoval`, standaard aan): eigen code in `internal/ssnr/blank.go`, drempel 0,02% inkt. De gemeten waarde staat in het debuglog.
+- **Paneel dimt niet** zolang een host zich blijft aanmelden; de eigen slaaptimer van de scanner (mode page `0x34`) is alleen via USB in te stellen.
+- **Einde van een stapel:** bij hen komt de sense "lader leeg" via het netwerk nooit; ze kijken vóór elk volgend vel naar C2 (lader leeg) op een aparte verbinding. Bij ons gaf `E0` na het laatste vel wel "geen papier" (§11.6). Bij de proef met meerdere vellen hierop letten.
+
+### 12.3 Tegenstrijdig: lengteveld in `0x41`
+
+Het LE-lengteveld op offset 12 van de subkop:
+
+| bron | waarde |
+|---|---|
+| ScanSnack, opname van ScanSnap Home (Mac), aanmelden en `0x0110` van 8,9 kB | alleen de JSON |
+| eigen opname van ScanSnap Home (Windows, §4c) | JSON + 16 (subkop meegeteld) |
+| panelbeater, alle schrijfacties | JSON + 16; met alleen de JSON weigerde de scanner een lijst van 6 kB (`-2`), kleine stukken kwamen wel door |
+| ScanSnack live (claim) | alleen de JSON, werkte |
+
+AirScap stuurt nu alleen de JSON-lengte (zoals ScanSnack). Aanmelden werkt zo op deze scanner. Of de claim (`0x0110`, enkele kB) zo slaagt, blijkt bij de proef. **Weigert de scanner `0x0110` (`ffffffff` of `fffffffe`), probeer dan eerst JSON + 16** voordat je iets anders verandert.

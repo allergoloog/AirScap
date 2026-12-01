@@ -189,8 +189,9 @@ Notes:
 - After a rejected connection AirScap does not retry automatically, because repeated attempts can keep the scanner busy until it is switched off. Restart AirScap to try again.
 - Pages arrive upright with the usual way of loading; `AIRSCAP_IX1500_ROTATE=180` turns them around if needed.
 - 200 dpi ("fine") is scanned at 300 dpi.
+- With duplex, blank reverse sides are dropped when blank page removal is on (the default).
 
-The command sequences follow [ScanSnack](https://github.com/elte0/scansnack) (MIT), which documented and tested them on a real iX1500; AirScap's Go code is an independent implementation. Research notes (Dutch): [docs/ix1500-onderzoek.md](docs/ix1500-onderzoek.md).
+The command sequences follow [ScanSnack](https://github.com/elte0/scansnack) (MIT), which documented and tested them on a real iX1500; AirScap's Go code is an independent implementation. Some findings (unicast-only discovery, the meaning of RESERVE -4, blank reverse sides) come from the protocol notes of [panelbeater](https://github.com/appositeit/panelbeater); no code was taken from it. Research notes (Dutch): [docs/ix1500-onderzoek.md](docs/ix1500-onderzoek.md).
 
 ## Web UI
 
