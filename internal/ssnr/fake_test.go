@@ -424,6 +424,26 @@ func TestClaimWithoutPanelSelection(t *testing.T) {
 	}
 }
 
+// A scanner with no users (seen live: profiles only) needs no claim: connect
+// directly, without pairing mode and without writing.
+func TestEmptyUserListConnectsWithoutClaim(t *testing.T) {
+	id := testIdentity(t)
+	f := newFake(t, id.HostID)
+	f.usersJSON = `{"profiles":[{"prof_id":"P1","prof_name":"Scan to Paperless","user_id":"BBBB","disp_order":1}],"version":3}`
+	d := &Device{ctl: fakeControl(f, id), AllowClaim: true}
+	if err := d.Connect(context.Background()); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	defer d.Close()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.commands {
+		if c == "0x11:5" || c == "set" {
+			t.Errorf("sent %s to a scanner without users", c)
+		}
+	}
+}
+
 func TestClaimAddsUser(t *testing.T) {
 	id := testIdentity(t)
 	id.Name = "AirScap"
