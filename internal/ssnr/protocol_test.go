@@ -210,3 +210,18 @@ func TestIdentityFile(t *testing.T) {
 		t.Errorf("ParseUserID %q %v", u, err)
 	}
 }
+
+func TestHostIDMatch(t *testing.T) {
+	id := Identity{HostID: [8]byte{1, 2, 3, 4, 5, 6, 7, 8}}
+	for _, c := range []struct{ list, want string }{
+		{"0102030405060708", "exact"},
+		{"0807060504030201", "reversed"},
+		{"aaaaaaaaaaaaaaaa", "none"},
+	} {
+		var u Users
+		u.ConnUser.Users = []User{{HostID: c.list}}
+		if got := u.HostIDMatch(id); got != c.want {
+			t.Errorf("%s: got %s, want %s", c.list, got, c.want)
+		}
+	}
+}

@@ -241,6 +241,22 @@ func (u *Users) IsUser(id Identity) bool {
 	return false
 }
 
+// HostIDMatch tells how this host's ID appears in the user list: "exact",
+// "reversed" (byte order swapped), or "none". For diagnosis only.
+func (u *Users) HostIDMatch(id Identity) string {
+	if u.IsUser(id) {
+		return "exact"
+	}
+	r := id
+	for i := range 8 {
+		r.HostID[i] = id.HostID[7-i]
+	}
+	if u.IsUser(r) {
+		return "reversed"
+	}
+	return "none"
+}
+
 // SelectedIs reports whether the panel selection is this host. ok is false
 // if the reply does not say (missing or unparsable selection).
 func (u *Users) SelectedIs(id Identity) (is, ok bool) {

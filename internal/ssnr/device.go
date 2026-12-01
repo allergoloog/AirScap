@@ -18,6 +18,9 @@ type Device struct {
 	// AllowClaim lets Connect add this host as a user when it is not one
 	// yet. That WRITES TO THE SCANNER; only set it on the user's request.
 	AllowClaim bool
+	// Borrowed marks an identity taken from ScanSnap Home. It is a user by
+	// definition, so the user-list check only logs; RESERVE decides.
+	Borrowed bool
 	// Backup receives the scanner's user list before a claim changes it.
 	Backup func([]byte)
 
@@ -77,6 +80,11 @@ func (d *Device) checkUser() error {
 	users, err := d.ctl.GetUsers()
 	if err != nil {
 		return fmt.Errorf("read users: %w", err)
+	}
+	match := users.HostIDMatch(d.ctl.Ident)
+	slog.Info("iX1500 user list", "users", len(users.ConnUser.Users), "host_id_match", match, "panel_selection", users.ConnUser.Select != nil, "borrowed", d.Borrowed)
+	if d.Borrowed {
+		return nil
 	}
 	if !users.IsUser(d.ctl.Ident) {
 		if !d.AllowClaim {

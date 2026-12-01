@@ -90,6 +90,7 @@ func (s *Scanner) connectSSNR(ctx context.Context) error {
 		}
 		s.ix = ssnr.NewDevice(s.host, *s.ssnrIdent)
 		s.ix.AllowClaim = IX1500Claim && !s.ssnrBorrowed
+		s.ix.Borrowed = s.ssnrBorrowed
 		s.ix.Backup = backupUsers
 		if s.name == "" {
 			s.name = "ScanSnap iX1500"
