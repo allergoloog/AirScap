@@ -142,7 +142,14 @@ func ssnrSettings(cfg vens.ScanConfig) ssnr.Settings {
 
 func (s *Scanner) scanSSNR(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.Page, error) {
 	st := ssnrSettings(cfg)
-	slog.Info("starting iX1500 scan", "color", st.Color, "dpi", st.DPI, "duplex", st.Duplex)
+	gray := !st.Color
+	if gray && st.DPI != 150 {
+		// Only gray/150 is known to give gray from the scanner. At 300 dpi
+		// the gray block still gave colour, and larger and slower JPEGs
+		// than the colour block; so scan in colour and convert.
+		st.Color = true
+	}
+	slog.Info("starting iX1500 scan", "color", st.Color, "gray_output", gray, "dpi", st.DPI, "duplex", st.Duplex)
 	var pages []vens.Page
 	sheet := 0
 	err := s.ix.Scan(st, func(sh ssnr.Sheet) error {
@@ -150,7 +157,7 @@ func (s *Scanner) scanSSNR(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.
 			if len(img) == 0 {
 				continue
 			}
-			out, w, h, err := ssnr.ProcessPage(img, ssnr.PageOptions{Crop: IX1500Crop, Deskew: IX1500Deskew, Gray: !st.Color, Rotate180: IX1500Rotate180, Quality: 90})
+			out, w, h, err := ssnr.ProcessPage(img, ssnr.PageOptions{Crop: IX1500Crop, Deskew: IX1500Deskew, Gray: gray, Rotate180: IX1500Rotate180, Quality: 90})
 			if err != nil {
 				slog.Warn("could not process page, keeping it as delivered", "err", err)
 				out, w, h = img, 0, 0
