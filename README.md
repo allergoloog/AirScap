@@ -165,23 +165,25 @@ Once running, AirScap will:
 
 The iX1500 does not use VENS but its own protocol ("ssNR"). AirScap detects this automatically and switches to its iX1500 client (package `internal/ssnr`).
 
-**How it works.** The iX1500 keeps a list of users (computers) and only works with the user selected on its touch panel. AirScap therefore needs to be such a user. There are two ways:
+**How it works.** The iX1500 can keep a list of users (computers) and then only works with the user selected on its touch panel. AirScap handles the usual cases on its own:
 
-1. **Own user "AirScap" (recommended).** Set `AIRSCAP_IX1500_CLAIM=true`. AirScap creates its own identity (saved in the data directory) and adds itself as a user with one profile to the scanner. Existing users and profiles, such as those of ScanSnap Home, stay as they are; a copy of the list is saved in the data directory first. Then select **AirScap** on the touch panel. *This writes to the scanner.*
-2. **Borrow the ScanSnap Home user.** Set `AIRSCAP_HOST_ID` and `AIRSCAP_USER_ID` to the values `SingleModeID` and `UserID` from the Windows registry key `HKCU\Software\PFU\ScanSnap Home`. Nothing is written to the scanner, but ScanSnap Home must then stay closed.
+1. **No users registered (default, no setup).** ScanSnap Home for Windows in single mode leaves the scanner's user list empty. AirScap then connects with its own identity (created once and saved in the data directory) and takes over the user ID that owns the scanner's profiles, read from the scanner itself. Nothing is written to the scanner and nothing has to be copied from Windows.
+2. **Users registered.** If the scanner does have users, set `AIRSCAP_IX1500_CLAIM=true`: AirScap adds itself as user "AirScap" with one profile. Existing users and profiles stay as they are; a copy of the list is saved in the data directory first. Then select **AirScap** on the touch panel. *This writes to the scanner.*
+3. **Borrow the ScanSnap Home user.** Set `AIRSCAP_HOST_ID` and `AIRSCAP_USER_ID` to the values `SingleModeID` and `UserID` from the Windows registry key `HKCU\Software\PFU\ScanSnap Home`. Nothing is written to the scanner.
 
-Then put paper in, tap a profile on the touch panel and press Scan: AirScap scans and saves the result as configured in the web UI (folder, FTP or Paperless-ngx).
+Then put paper in and press Scan on the touch panel: AirScap scans and saves the result as configured in the web UI (folder, FTP or Paperless-ngx). "Scan and preview" in the web UI only shows the pages and offers them for download.
 
 **Status**
 
 | | |
 |---|---|
+| Connect with an own identity (empty user list) | tested |
 | Connect with the ScanSnap Home user | tested |
-| Scan from the touch panel to Paperless-ngx (color, 300 dpi, one sheet) | tested |
-| Own user "AirScap" (claim) | implemented, tested against a simulated scanner only |
-| Scan preview in the web UI | implemented, not yet tested on the device |
-| Duplex, multiple sheets, gray, 150/600 dpi | implemented, not yet tested on the device |
-| Crop to the paper | implemented |
+| Scan from the touch panel to Paperless-ngx (color, 300 dpi, duplex, several sheets) | tested |
+| Drop blank reverse sides, crop to the paper, straighten crooked pages | tested |
+| Scan preview in the web UI | tested |
+| Own user "AirScap" on a scanner that has users (claim) | implemented, tested against a simulated scanner only |
+| Gray, 150/600 dpi | implemented, not yet tested on the device |
 | Scanning via AirScan/eSCL (Image Capture, Windows Scan, SANE) | not yet: use the touch panel or the web UI |
 
 Notes:
