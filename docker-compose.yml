@@ -29,6 +29,9 @@ services:
       # touch panel. Ignored for the iX500. See docs/ix1500-onderzoek.md.
       AIRSCAP_HOST_ID: ${HOST_ID:-}
       AIRSCAP_USER_ID: ${USER_ID:-}
+      # iX1500 pages: "180" turns them around, "false" disables cropping.
+      AIRSCAP_IX1500_ROTATE: ${IX1500_ROTATE:-0}
+      AIRSCAP_IX1500_CROP: ${IX1500_CROP:-true}
       TZ: ${TZ:-Europe/Amsterdam}
     volumes:
       # Settings made in the web UI are kept here.

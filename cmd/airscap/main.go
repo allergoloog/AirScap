@@ -85,6 +85,8 @@ func main() {
 
 	// Create and connect scanner
 	sc := scanner.New(scannerIP, vens.DefaultDataPort, vens.DefaultControlPort, identity)
+	scanner.IX1500Rotate180 = envStr("AIRSCAP_IX1500_ROTATE", "0") == "180"
+	scanner.IX1500Crop = envStr("AIRSCAP_IX1500_CROP", "true") != "false"
 	if id, err := ssnrIdentity(scannerIP, dataDir); err != nil {
 		slog.Error("invalid iX1500 identity settings", "err", err)
 		os.Exit(1)
