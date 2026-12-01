@@ -187,12 +187,12 @@ func (c *Channel) Checked(cdb, out []byte, inLen int) (Response, error) {
 	return r, nil
 }
 
-// Fixed CDBs as ScanSnap Home sends them (10-byte CDBs: allocation length in bytes 7–8).
+// Fixed CDBs, byte for byte as ScanSnap Home sends them (see TestCDBs).
 var (
 	cdbInquiry        = []byte{0x12, 0, 0, 0, 0x60, 0}
 	cdbInquiryVPDf0   = []byte{0x12, 0x01, 0xf0, 0, 0x90, 0}
 	cdbE7             = []byte{0xe7, 0, 0x01, 0, 0, 0, 0, 0x0c, 0, 0}
-	cdbHardwareStatus = []byte{0xc2, 0, 0, 0, 0, 0, 0, 0x30, 0, 0}
+	cdbHardwareStatus = []byte{0xc2, 0, 0, 0, 0, 0, 0, 0, 0x30, 0}
 )
 
 // HardwareStatus sends C2 (0x30 bytes). Data offset 3 bit 7: feeder empty;
