@@ -1,17 +1,21 @@
-> **Fork by allergoloog.** Adds a Docker image (`ghcr.io/allergoloog/airscap`), a Portainer stack ([PORTAINER.md](PORTAINER.md), in Dutch), a redesigned web UI with a Dutch translation, and a fix for scans being reported as failed after the last page (upstream issue #1). Work on ScanSnap iX1500 support is in progress (package `internal/ssnr`): see [docs/ix1500-onderzoek.md](docs/ix1500-onderzoek.md) (Dutch). The iX1500 command sequences follow [ScanSnack](https://github.com/elte0/scansnack) (MIT), which documented and tested them on a real iX1500; AirScap's Go code is an independent implementation. Original project: [mzyy94/AirScap](https://github.com/mzyy94/AirScap).
+> **Fork by allergoloog** of [mzyy94/AirScap](https://github.com/mzyy94/AirScap). Adds:
+> - **ScanSnap iX1500 support** (experimental): the iX1500's own Wi-Fi protocol ("ssNR"), scanning from the web UI and from the scanner's touch panel to a folder, FTP or Paperless-ngx. See [ScanSnap iX1500](#scansnap-ix1500).
+> - A Docker image (`ghcr.io/allergoloog/airscap`) and a Portainer stack ([PORTAINER.md](PORTAINER.md), in Dutch).
+> - A redesigned web UI in English and Dutch, a Paperless-ngx connection test, atomic file writes, and a fix for scans being reported as failed after the last page (upstream issue #1).
 
 <h2 align="center">AirScap</h2>
 
-<h3 align="center">AirScan bridge for legacy Wi-Fi ScanSnap scanners</h3>
+<h3 align="center">AirScan bridge for Wi-Fi ScanSnap scanners (iX500, iX1500)</h3>
 
 <p align="center">
-  <a href="https://github.com/mzyy94/airscap/actions/workflows/test.yml"><img src="https://github.com/mzyy94/airscap/actions/workflows/test.yml/badge.svg?branch=master" alt="CI"></a>
-  <a href="https://github.com/mzyy94/airscap/releases"><img src="https://img.shields.io/github/v/release/mzyy94/airscap" alt="Release"></a>
+  <a href="https://github.com/allergoloog/AirScap/actions/workflows/test.yml"><img src="https://github.com/allergoloog/AirScap/actions/workflows/test.yml/badge.svg?branch=master" alt="CI"></a>
+  <a href="https://github.com/allergoloog/AirScap/pkgs/container/airscap"><img src="https://img.shields.io/badge/docker-ghcr.io%2Fallergoloog%2Fairscap-blue" alt="Docker image"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/mzyy94/airscap" alt="License"></a>
 </p>
 
 <p align="center">
   <a href="#installation">Installation</a>&ensp;&bull;&ensp;
+  <a href="#scansnap-ix1500">iX1500</a>&ensp;&bull;&ensp;
   <a href="#quick-start">Quick Start</a>&ensp;&bull;&ensp;
   <a href="#web-ui">Web UI</a>&ensp;&bull;&ensp;
   <a href="#configuration">Configuration</a>&ensp;&bull;&ensp;
@@ -25,7 +29,7 @@
 
 The **ScanSnap Connect Application** that enabled Wi-Fi scanning for the iX500 has been discontinued. The currently available ScanSnap Home does not support the iX500, leaving no way to scan over Wi-Fi. AirScap is a protocol bridge that brings legacy ScanSnap scanners including the iX500 back to life by making them AirScan-compatible.
 
-It natively implements the proprietary **VENS** protocol used by ScanSnap iX500 over Wi-Fi in Go, and exposes it as a standard **eSCL (AirScan)** network scanner.
+It natively implements the proprietary **VENS** protocol used by ScanSnap iX500 over Wi-Fi in Go, and exposes it as a standard **eSCL (AirScan)** network scanner. This fork also speaks **ssNR**, the protocol of the ScanSnap iX1500, so an iX1500 can scan to a folder or Paperless-ngx without ScanSnap Home.
 
 | Platform | Client |
 |----------|--------|
@@ -45,6 +49,7 @@ flowchart TB
 
     A & B & C -- "eSCL (HTTP)" --> airscap
     airscap -- "VENS (UDP/TCP)" <--> S[ScanSnap iX500]
+    airscap -- "ssNR (UDP/TCP)" <--> T[ScanSnap iX1500]
 ```
 
 ## Features
@@ -52,8 +57,8 @@ flowchart TB
 - **Driver-free scanning** &mdash; Works with any eSCL/AirScan client out of the box
 - **Zero configuration** &mdash; Auto-discovers ScanSnap on the network and connects
 - **Versatile scanning** &mdash; Color / grayscale / B&W, duplex, PDF / JPEG / TIFF output, JPEG quality control, blank page removal, bleed-through reduction
-- **Physical button support** &mdash; Press the scanner button to trigger a scan job. Save to local folder / FTP / [Paperless-ngx] from your choice
-- **Web UI** &mdash; Configure settings and monitor status from your browser (English / Japanese)
+- **Physical button support** &mdash; Press the scanner button (iX500) or Scan on the touch panel (iX1500) to trigger a scan job. Save to local folder / FTP / [Paperless-ngx] from your choice
+- **Web UI** &mdash; Configure settings, test the Paperless-ngx connection and monitor status from your browser (English / Dutch)
 - **Single binary** &mdash; Pure Go, no CGO required, cross-compilable. Ships with a systemd service unit
 - **OCR support** &mdash; Built-in Japanese OCR engine generates searchable PDFs directly during scanning. Also includes a standalone `ndlocr-pdf` command
 
@@ -63,10 +68,23 @@ flowchart TB
 
 Development and testing were done with a **ScanSnap iX500** and **macOS Image Capture**. Other ScanSnap models using the same VENS protocol may work but have not been tested. Compatibility with other client software (SANE, Windows Scan, etc.) is not guaranteed.
 
+The **ScanSnap iX1500** (firmware 0W00) was tested in this fork from the touch panel to Paperless-ngx, in a Docker container on a NAS. See [ScanSnap iX1500](#scansnap-ix1500) for what works.
+
 > [!TIP]
 > **Using USB on Linux?** The standard SANE driver [`sane-epjitsu`](http://www.sane-project.org/man/sane-epjitsu.5.html) supports the ScanSnap iX500 over USB. AirScap is designed for Wi-Fi scanning only &mdash; if you have a USB connection, use the SANE driver instead.
 
 ## Installation
+
+### Docker / Portainer
+
+```bash
+docker run -d --name airscap --network host --restart unless-stopped \
+  -e AIRSCAP_SCANNER_IP=192.168.1.50 -e AIRSCAP_DATA_DIR=/data \
+  -v airscap-data:/data -v /path/to/scans:/scans \
+  ghcr.io/allergoloog/airscap:latest
+```
+
+Host networking is required (UDP discovery, button notifications and mDNS). A ready-made stack is in [docker-compose.yml](docker-compose.yml); [PORTAINER.md](PORTAINER.md) explains it step by step (Dutch). Keep AirScap on your LAN: it has no login.
 
 ### From Release (Debian/Ubuntu)
 
@@ -143,6 +161,37 @@ Once running, AirScap will:
 > AirScap cannot perform the initial Wi-Fi setup of the scanner (connecting it to an access point).
 > Use the ScanSnap setup tool or the WPS button to connect the scanner to your network beforehand.
 
+## ScanSnap iX1500
+
+The iX1500 does not use VENS but its own protocol ("ssNR"). AirScap detects this automatically and switches to its iX1500 client (package `internal/ssnr`).
+
+**How it works.** The iX1500 keeps a list of users (computers) and only works with the user selected on its touch panel. AirScap therefore needs to be such a user. There are two ways:
+
+1. **Own user "AirScap" (recommended).** Set `AIRSCAP_IX1500_CLAIM=true`. AirScap creates its own identity (saved in the data directory) and adds itself as a user with one profile to the scanner. Existing users and profiles, such as those of ScanSnap Home, stay as they are; a copy of the list is saved in the data directory first. Then select **AirScap** on the touch panel. *This writes to the scanner.*
+2. **Borrow the ScanSnap Home user.** Set `AIRSCAP_HOST_ID` and `AIRSCAP_USER_ID` to the values `SingleModeID` and `UserID` from the Windows registry key `HKCU\Software\PFU\ScanSnap Home`. Nothing is written to the scanner, but ScanSnap Home must then stay closed.
+
+Then put paper in, tap a profile on the touch panel and press Scan: AirScap scans and saves the result as configured in the web UI (folder, FTP or Paperless-ngx).
+
+**Status**
+
+| | |
+|---|---|
+| Connect with the ScanSnap Home user | tested |
+| Scan from the touch panel to Paperless-ngx (color, 300 dpi, one sheet) | tested |
+| Own user "AirScap" (claim) | implemented, tested against a simulated scanner only |
+| Scan preview in the web UI | implemented, not yet tested on the device |
+| Duplex, multiple sheets, gray, 150/600 dpi | implemented, not yet tested on the device |
+| Crop to the paper | implemented |
+| Scanning via AirScan/eSCL (Image Capture, Windows Scan, SANE) | not yet: use the touch panel or the web UI |
+
+Notes:
+- While a program has a session with the scanner, it ignores discovery, and it stays silent for up to 90 seconds afterwards. Only one program (AirScap or ScanSnap Home) can use the scanner at a time.
+- After a rejected connection AirScap does not retry automatically, because repeated attempts can keep the scanner busy until it is switched off. Restart AirScap to try again.
+- Pages arrive upright with the usual way of loading; `AIRSCAP_IX1500_ROTATE=180` turns them around if needed.
+- 200 dpi ("fine") is scanned at 300 dpi.
+
+The command sequences follow [ScanSnack](https://github.com/elte0/scansnack) (MIT), which documented and tested them on a real iX1500; AirScap's Go code is an independent implementation. Research notes (Dutch): [docs/ix1500-onderzoek.md](docs/ix1500-onderzoek.md).
+
 ## Web UI
 
 Access the built-in management interface at `http://<host>:8080/ui/`.
@@ -154,7 +203,7 @@ Access the built-in management interface at `http://<host>:8080/ui/`.
 - **AirScan Settings** &mdash; Auto paper size detect, bleed-through reduction, B&W density overrides for AirScan clients
 - **OCR Settings** &mdash; Toggle OCR on/off for eSCL and button scans independently (shown when OCR engine is available)
 - **eSCL Endpoint** &mdash; URL for manual eSCL client configuration
-- **i18n** &mdash; English / Japanese toggle
+- **i18n** &mdash; English / Dutch toggle
 
 ## Configuration
 
@@ -171,6 +220,11 @@ Scanner discovery and startup settings are configured via environment variables.
 | `AIRSCAP_DATA_DIR` | no persistence | Directory for persistent settings | \*\* |
 | `AIRSCAP_OCR_MODEL_DIR` | &mdash; | Path to OCR model directory | \*\*\* |
 | `AIRSCAP_OCR_DEVICE` | `cpu` | OCR inference device (`cpu` / `cuda`) | |
+| `AIRSCAP_IX1500_CLAIM` | `false` | iX1500: add AirScap as a user on the scanner (writes to the scanner) | |
+| `AIRSCAP_IX1500_NAME` | `AirScap` | iX1500: user name shown on the touch panel (max. 30 characters) | |
+| `AIRSCAP_HOST_ID` / `AIRSCAP_USER_ID` | &mdash; | iX1500: use an existing scanner user instead (e.g. ScanSnap Home's) | |
+| `AIRSCAP_IX1500_CROP` | `true` | iX1500: crop pages to the paper | |
+| `AIRSCAP_IX1500_ROTATE` | `0` | iX1500: `180` turns pages around | |
 
 \* If you have changed the default password, specify the password you set. Use one or the other.
 \*\* When running under systemd, settings are persisted to `STATE_DIRECTORY` even if unset.
@@ -280,7 +334,8 @@ for _, b := range blocks {
 AirScap implements the **VENS** protocol &mdash; a proprietary binary protocol used by Fujitsu/Ricoh ScanSnap scanners over Wi-Fi. The implementation is based on analysis of packet captures from the official application.
 
 Full protocol documentation:
-- [protocol.en.md](protocol.en.md) (English)
+- [protocol.en.md](protocol.en.md) (English) &mdash; VENS, iX500
+- [docs/ix1500-onderzoek.md](docs/ix1500-onderzoek.md) (Dutch) &mdash; ssNR, iX1500; see also ScanSnack's [protocol-ix1500.md](https://github.com/elte0/scansnack/blob/main/docs/protocol-ix1500.md)
 
 ## License
 
@@ -298,6 +353,8 @@ This software uses the following open-source libraries:
 | [jlaffaye/ftp](https://github.com/jlaffaye/ftp) | ISC |
 | [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) | BSD 3-Clause |
 | [onnxruntime-purego](https://github.com/shota3506/onnxruntime-purego) | Apache 2.0 |
+
+The iX1500 support builds on the protocol work of [ScanSnack](https://github.com/elte0/scansnack) (MIT); its profile template (`internal/ssnr/profile_template.json`) and test vectors from its anonymised captures are used under that license.
 | [yaml.v3](https://github.com/go-yaml/yaml) | MIT / Apache 2.0 |
 | [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP) (metrics-only embed) | OFL 1.1 |
 | [Alpine.js](https://alpinejs.dev/) | MIT |
