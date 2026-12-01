@@ -305,6 +305,11 @@ func main() {
 	// Web UI for status and settings
 	mux.Handle("/ui/", http.StripPrefix("/ui", webui.NewHandler(sc, adapter, listenPort, settingsStore, scanStatus, version, scanGuard, ocrEngine != nil)))
 	// Also serve at root for clients that ignore rs (sane-escl)
+	// A browser opening http://<host>:<port>/ lands on the web UI; eSCL
+	// clients never request the bare root.
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/ui/", http.StatusFound)
+	})
 	mux.Handle("/", esclServer)
 
 	addr := fmt.Sprintf(":%d", listenPort)
