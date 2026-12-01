@@ -171,7 +171,7 @@ The iX1500 does not use VENS but its own protocol ("ssNR"). AirScap detects this
 2. **Users registered.** If the scanner does have users, set `AIRSCAP_IX1500_CLAIM=true`: AirScap adds itself as user "AirScap" with one profile. Existing users and profiles stay as they are; a copy of the list is saved in the data directory first. Then select **AirScap** on the touch panel. *This writes to the scanner.*
 3. **Borrow the ScanSnap Home user.** Set `AIRSCAP_HOST_ID` and `AIRSCAP_USER_ID` to the values `SingleModeID` and `UserID` from the Windows registry key `HKCU\Software\PFU\ScanSnap Home`. Nothing is written to the scanner.
 
-Then put paper in and press Scan on the touch panel: AirScap scans and saves the result as configured in the web UI (folder, FTP or Paperless-ngx). "Scan and preview" in the web UI only shows the pages and offers them for download.
+Then put paper in and press Scan on the touch panel: AirScap scans and saves the result as configured in the web UI (folder, FTP or Paperless-ngx). "Scan and preview" in the web UI shows the pages first; from the preview they can be downloaded or sent to the same destination.
 
 **Status**
 

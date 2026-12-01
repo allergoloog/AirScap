@@ -3,6 +3,7 @@ package scanner
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -309,14 +310,23 @@ func RunSaveJob(sc *Scanner, cfg vens.ScanConfig, format string, savePath string
 	if err != nil {
 		return job.Pages, err
 	}
-	n, files := job.Pages, job.Files
+	if err := deliverLocal(job.Files, savePath); err != nil {
+		return job.Pages, err
+	}
+	slog.Info("scan saved", "path", savePath, "pages", job.Pages, "files", len(job.Files))
+	return job.done()
+}
+
+func deliverLocal(files []outputFile, savePath string) error {
+	if err := os.MkdirAll(savePath, 0755); err != nil {
+		return keepUnsent(files, fmt.Errorf("create save directory: %w", err))
+	}
 	for i, f := range files {
 		if _, err := writeFileAtomic(savePath, f.Name, f.Data); err != nil {
-			return n, keepUnsent(files[i:], fmt.Errorf("write %s: %w", f.Name, err))
+			return keepUnsent(files[i:], fmt.Errorf("write %s: %w", f.Name, err))
 		}
 	}
-	slog.Info("scan saved", "path", savePath, "pages", n, "files", len(files))
-	return job.done()
+	return nil
 }
 
 // RunFTPJob executes a scan and uploads the result to an FTP server.
@@ -332,11 +342,21 @@ func RunFTPJob(sc *Scanner, cfg vens.ScanConfig, format string, s config.Setting
 	if err != nil {
 		return job.Pages, err
 	}
-	n, files := job.Pages, job.Files
+	if err := deliverFTP(job.Files, s); err != nil {
+		return job.Pages, err
+	}
+	slog.Info("scan uploaded via FTP", "pages", job.Pages, "files", len(job.Files))
+	return job.done()
+}
 
+func deliverFTP(files []outputFile, s config.Settings) error {
+	host := s.FTPHost
+	if _, _, err := net.SplitHostPort(host); err != nil {
+		host = net.JoinHostPort(host, "21")
+	}
 	conn, err := ftp.Dial(host, ftp.DialWithTimeout(10*time.Second))
 	if err != nil {
-		return n, keepUnsent(files, fmt.Errorf("FTP connect: %w", err))
+		return keepUnsent(files, fmt.Errorf("FTP connect: %w", err))
 	}
 	defer conn.Quit()
 
@@ -345,16 +365,14 @@ func RunFTPJob(sc *Scanner, cfg vens.ScanConfig, format string, s config.Setting
 		user = "anonymous"
 	}
 	if err := conn.Login(user, s.FTPPassword); err != nil {
-		return n, keepUnsent(files, fmt.Errorf("FTP login: %w", err))
+		return keepUnsent(files, fmt.Errorf("FTP login: %w", err))
 	}
-
 	for i, f := range files {
 		if err := conn.Stor(f.Name, bytes.NewReader(f.Data)); err != nil {
-			return n, keepUnsent(files[i:], fmt.Errorf("FTP upload %s: %w", f.Name, err))
+			return keepUnsent(files[i:], fmt.Errorf("FTP upload %s: %w", f.Name, err))
 		}
 	}
-	slog.Info("scan uploaded via FTP", "pages", n, "files", len(files))
-	return job.done()
+	return nil
 }
 
 // RunPaperlessJob executes a scan and uploads the result to Paperless-ngx.
@@ -367,14 +385,77 @@ func RunPaperlessJob(sc *Scanner, cfg vens.ScanConfig, format string, s config.S
 	if err != nil {
 		return job.Pages, err
 	}
-	n, files := job.Pages, job.Files
+	if err := deliverPaperless(job.Files, s); err != nil {
+		return job.Pages, err
+	}
+	slog.Info("scan uploaded to Paperless-ngx", "pages", job.Pages, "files", len(job.Files))
+	return job.done()
+}
+
+func deliverPaperless(files []outputFile, s config.Settings) error {
+	baseURL := strings.TrimRight(s.PaperlessURL, "/")
 	for i, f := range files {
 		if err := uploadToPaperless(baseURL, s.PaperlessToken, f.Name, f.Data); err != nil {
-			return n, keepUnsent(files[i:], fmt.Errorf("paperless upload %s: %w", f.Name, err))
+			return keepUnsent(files[i:], fmt.Errorf("paperless upload %s: %w", f.Name, err))
 		}
 	}
-	slog.Info("scan uploaded to Paperless-ngx", "pages", n, "files", len(files))
-	return job.done()
+	return nil
+}
+
+// ErrNoDestination: the settings name no usable destination for scans.
+var ErrNoDestination = errors.New("no destination configured")
+
+// Destination checks the configured destination of button scans and
+// returns a short description of it (path, host or URL).
+func Destination(s config.Settings) (string, error) {
+	switch s.SaveType {
+	case "local":
+		if s.SavePath != "" {
+			return s.SavePath, nil
+		}
+	case "ftp":
+		if s.FTPHost != "" {
+			return s.FTPHost, nil
+		}
+	case "paperless":
+		if s.PaperlessURL != "" {
+			return s.PaperlessURL, nil
+		}
+	}
+	return "", ErrNoDestination
+}
+
+// DeliverPages sends pages that were already scanned (for example a preview
+// in the web UI) to the configured destination, in the same way as a button
+// scan: same file format, OCR when enabled for button scans, and kept in
+// FallbackDir/unsent when delivery fails.
+func DeliverPages(pages []vens.Page, cfg vens.ScanConfig, s config.Settings, ocrEngine *ndlocr.Engine) error {
+	if _, err := Destination(s); err != nil {
+		return err
+	}
+	if len(pages) == 0 {
+		return fmt.Errorf("no pages to send")
+	}
+	if !s.OCRForButtonScan {
+		ocrEngine = nil
+	}
+	files, err := buildOutputs(pages, cfg, s.Format, ocrEngine, time.Now())
+	if err != nil {
+		return err
+	}
+	switch s.SaveType {
+	case "local":
+		err = deliverLocal(files, s.SavePath)
+	case "ftp":
+		err = deliverFTP(files, s)
+	case "paperless":
+		err = deliverPaperless(files, s)
+	}
+	if err != nil {
+		return err
+	}
+	slog.Info("scanned pages sent", "destination", s.SaveType, "pages", len(pages), "files", len(files))
+	return nil
 }
 
 func uploadToPaperless(baseURL, token, filename string, data []byte) error {
