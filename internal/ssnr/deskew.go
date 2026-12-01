@@ -3,6 +3,7 @@ package ssnr
 import (
 	"image"
 	"image/draw"
+	"log/slog"
 	"math"
 	"sort"
 )
@@ -18,7 +19,7 @@ import (
 const (
 	deskewMin       = 0.1 * math.Pi / 180 // smaller tilts are left alone
 	deskewMax       = 6 * math.Pi / 180   // larger: probably a misdetection
-	deskewAgree     = 0.4 * math.Pi / 180 // left and right edge must agree this well
+	deskewAgree     = 0.8 * math.Pi / 180 // left and right edge must agree this well (a dark cover page: 0.6° apart)
 	deskewMinPoints = 0.3                 // share of rows that must give a usable edge point
 )
 
@@ -30,48 +31,31 @@ func SkewAngle(src image.Image) (float64, bool) {
 	if small == nil {
 		return 0, false
 	}
-	col := make([]int, sw)
-	for x := 0; x < sw; x++ {
-		var hist [256]int
-		for y := 0; y < sh; y++ {
-			hist[small[y*sw+x]]++
-		}
-		col[x] = percentile(hist[:], sh)
-	}
-	bg, paper, ok := levels(col)
-	if !ok {
-		return 0, false
-	}
-	thr := uint8((bg + paper) / 2)
-	row := make([]int, sh)
-	for y := 0; y < sh; y++ {
-		var hist [256]int
-		for _, v := range small[y*sw : (y+1)*sw] {
-			hist[v]++
-		}
-		row[y] = percentile(hist[:], sw)
-	}
-	y0, y1, ok := span(row)
-	if !ok {
+	pm, _ := newPaperMap(small, sw, sh)
+	x0, x1, okx := spanFrac(pm.colFrac())
+	y0, y1, oky := spanFrac(pm.rowFrac())
+	if !okx || !oky {
 		return 0, false
 	}
 	// Leave out the rows near the top and bottom edge: corners are often
-	// dog-eared or torn.
+	// dog-eared or torn. Search for the edges near the paper found, so that
+	// a streak elsewhere in the background is not taken for an edge.
 	m := (y1 - y0) / 10
+	reach := sw / 20
+	from, to := max(0, x0-reach), min(sw-1, x1-1+reach)
 	var left, right [][2]float64
 	for y := y0 + m; y < y1-m; y++ {
-		line := small[y*sw : (y+1)*sw]
-		bright := func(x int) bool { return line[x] > thr && line[x+1] > thr && line[x+2] > thr }
-		for x := 0; x < sw-2; x++ {
-			if bright(x) {
+		paper := func(x int) bool { return pm.paper(x, y) && pm.paper(x+1, y) && pm.paper(x+2, y) }
+		for x := from; x <= to-2; x++ {
+			if paper(x) {
 				if x > 0 { // not touching the image edge
 					left = append(left, [2]float64{float64(y), float64(x)})
 				}
 				break
 			}
 		}
-		for x := sw - 3; x >= 0; x-- {
-			if bright(x) {
+		for x := to - 2; x >= from; x-- {
+			if paper(x) {
 				if x+3 < sw {
 					right = append(right, [2]float64{float64(y), float64(x + 2)})
 				}
@@ -82,6 +66,8 @@ func SkewAngle(src image.Image) (float64, bool) {
 	need := int(deskewMinPoints * float64(y1-y0))
 	al, okl := fitSlope(left, need)
 	ar, okr := fitSlope(right, need)
+	slog.Debug("iX1500 deskew edges", "left_points", len(left), "left_ok", okl, "left_deg", math.Atan(al)*180/math.Pi,
+		"right_points", len(right), "right_ok", okr, "right_deg", math.Atan(ar)*180/math.Pi, "rows", y1-y0)
 	var a float64
 	switch {
 	case okl && okr:
@@ -130,7 +116,8 @@ func reduce(src image.Image) ([]uint8, int, int) {
 // points far from the line and fits again. ok is false with too few points
 // left.
 func fitSlope(pts [][2]float64, need int) (float64, bool) {
-	for round := 0; round < 4; round++ {
+	var a, med float64
+	for round := 0; round < 8; round++ {
 		if len(pts) < max(need, 8) {
 			return 0, false
 		}
@@ -146,7 +133,7 @@ func fitSlope(pts [][2]float64, need int) (float64, bool) {
 		if den == 0 {
 			return 0, false
 		}
-		a := (n*syx - sy*sx) / den
+		a = (n*syx - sy*sx) / den
 		b := (sx - a*sy) / n
 		res := make([]float64, len(pts))
 		for i, p := range pts {
@@ -154,7 +141,8 @@ func fitSlope(pts [][2]float64, need int) (float64, bool) {
 		}
 		sorted := append([]float64(nil), res...)
 		sort.Float64s(sorted)
-		limit := math.Max(1.5, 3*sorted[len(sorted)/2])
+		med = sorted[len(sorted)/2]
+		limit := math.Max(1.5, 3*med)
 		kept := pts[:0:0]
 		for i, p := range pts {
 			if res[i] <= limit {
@@ -162,11 +150,14 @@ func fitSlope(pts [][2]float64, need int) (float64, bool) {
 			}
 		}
 		if len(kept) == len(pts) {
-			return a, true
+			break
 		}
 		pts = kept
 	}
-	return 0, false
+	// Still dropping a few points after the last round is fine (an edge
+	// is never perfectly straight), as long as enough points remain and
+	// they lie close to the line.
+	return a, len(pts) >= max(need, 8) && med <= 2
 }
 
 // rotate turns the image by angle (radians) around its centre, so that a
@@ -232,14 +223,6 @@ func backgroundLevel(src image.Image) uint8 {
 	if small == nil {
 		return 255
 	}
-	col := make([]int, sw)
-	for x := 0; x < sw; x++ {
-		var hist [256]int
-		for y := 0; y < sh; y++ {
-			hist[small[y*sw+x]]++
-		}
-		col[x] = percentile(hist[:], sh)
-	}
-	bg, _, _ := levels(col)
-	return uint8(bg)
+	pm, _ := newPaperMap(small, sw, sh)
+	return uint8(pm.bg)
 }
