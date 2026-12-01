@@ -44,7 +44,11 @@ func clientFrame(command uint32, mac [6]byte, body []byte, extra [4]byte) []byte
 }
 
 // readFrame reads one length-prefixed frame and checks the magic.
-func readFrame(r io.Reader) ([]byte, error) {
+func readFrame(r io.Reader) ([]byte, error) { return readFrameQuiet(r, false) }
+
+// readFrameQuiet is readFrame without the debug trace when quiet is set
+// (C2 polling would otherwise log four lines a second).
+func readFrameQuiet(r io.Reader, quiet bool) ([]byte, error) {
 	head := make([]byte, 8)
 	if _, err := io.ReadFull(r, head); err != nil {
 		return nil, err
@@ -61,7 +65,9 @@ func readFrame(r io.Reader) ([]byte, error) {
 	if _, err := io.ReadFull(r, f[8:]); err != nil {
 		return nil, err
 	}
-	trace("<-", f)
+	if !quiet {
+		trace("<-", f)
+	}
 	return f, nil
 }
 
