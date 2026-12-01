@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"log/slog"
 	"net"
@@ -81,6 +82,13 @@ func (b *ButtonListener) loop(ctx context.Context) {
 			if b.callback != nil {
 				b.callback()
 			}
+			continue
+		}
+
+		// Other ssNR notices (0x10, 0x11) are status, not a button press;
+		// 0x11 arrives for example when a host enters pairing mode.
+		if n >= 12 && string(buf[4:8]) == ssnr.Magic {
+			slog.Debug("ignoring ssNR notice", "command", binary.BigEndian.Uint32(buf[8:12]), "remote", remote)
 			continue
 		}
 

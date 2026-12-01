@@ -529,3 +529,14 @@ Het LE-lengteveld op offset 12 van de subkop:
 | ScanSnack live (claim) | alleen de JSON, werkte |
 
 AirScap stuurt nu alleen de JSON-lengte (zoals ScanSnack). Aanmelden werkt zo op deze scanner. Of de claim (`0x0110`, enkele kB) zo slaagt, blijkt bij de proef. **Weigert de scanner `0x0110` (`ffffffff` of `fffffffe`), probeer dan eerst JSON + 16** voordat je iets anders verandert.
+
+### 11.8 Eerste claimpoging (1 december 2026)
+
+Scanner net aangezet, ScanSnap Home uit, `AIRSCAP_IX1500_CLAIM=true`, geen computer gekozen op het aanraakscherm.
+
+- `0x13` en `0x0100` (antwoord 7152 bytes) gingen goed; AirScap stond niet in de lijst. `RESERVE` modus 5 gaf status 0 (bytes 12–15 = `00000001`).
+- De tweede `0x0100` (in de koppelstand) had **geen `conn_user.select`**. Zonder `select` kan de schrijfopdracht niet gemaakt worden (ScanSnack weigert dan ook), dus AirScap stopte vóór `0x0110`: **er is niets naar de scanner geschreven**. Daarna netjes afgesloten: `0x30` (status 3, één keer 2) → `0x12` → `RESERVE` modus 0 (status 0).
+- **Fout in AirScap:** die mislukking werd niet geblokkeerd, dus AirScap herhaalde de hele claim elke 5 s (13 keer `RESERVE` modus 5 in 1,5 minuut, elke keer een back-up). Discovery bleef daarbij wel werken.
+- Na elke `RESERVE` modus 5 stuurde de scanner een UDP-melding met opdracht `0x11` naar 55265 (drie keer, oplopende teller). Die ging via het VENS-pad en startte een "knopscan" (mislukte, want geen sessie). Bevestigt panelbeater: `0x11` is geen knopdruk.
+- Hersteld: zonder `select` in de eerste (alleen-lezen) `0x0100` gaat AirScap niet de koppelstand in, maar meldt het dat er eerst een computer op het scherm gekozen moet worden en kijkt het later opnieuw (alleen lezen). Een mislukte claim blokkeert verdere pogingen tot een herstart. ssNR-meldingen die geen knopdruk zijn worden genegeerd.
+- Volgende proef: eerst de ScanSnap Home-gebruiker op het aanraakscherm kiezen, dan AirScap starten.
