@@ -25,8 +25,12 @@ const (
 
 // PageOptions controls ProcessPage.
 type PageOptions struct {
-	Crop      bool
-	Deskew    bool // straighten crooked paper (before cropping)
+	Crop   bool
+	Deskew bool // straighten crooked paper (before cropping)
+	// Gray turns the page into a one-channel gray JPEG. At 300 dpi the
+	// iX1500 still sent colour with the gray mode block (seen live), so
+	// AirScap converts it itself.
+	Gray      bool
 	Rotate180 bool
 	Quality   int // JPEG quality for re-encoding
 }
@@ -39,8 +43,11 @@ func ProcessPage(b []byte, o PageOptions) ([]byte, int, int, error) {
 		return nil, 0, 0, err
 	}
 	r := src.Bounds()
-	if !o.Crop && !o.Rotate180 && !o.Deskew {
+	if !o.Crop && !o.Rotate180 && !o.Deskew && !o.Gray {
 		return b, r.Dx(), r.Dy(), nil
+	}
+	if o.Gray {
+		src = toGray(src)
 	}
 	if o.Deskew {
 		angle, ok := SkewAngle(src)
@@ -227,4 +234,27 @@ func span(p []int) (int, int, bool) {
 		return 0, 0, false
 	}
 	return lo, hi, true
+}
+
+// toGray converts an image to 8-bit gray (the JPEG's own luma when it is
+// YCbCr, so no colour conversion is needed).
+func toGray(src image.Image) *image.Gray {
+	if g, ok := src.(*image.Gray); ok {
+		return g
+	}
+	r := src.Bounds()
+	g := image.NewGray(image.Rect(0, 0, r.Dx(), r.Dy()))
+	if y, ok := src.(*image.YCbCr); ok {
+		for py := 0; py < r.Dy(); py++ {
+			copy(g.Pix[py*g.Stride:py*g.Stride+r.Dx()], y.Y[y.YOffset(r.Min.X, r.Min.Y+py):])
+		}
+		return g
+	}
+	at := luma(src)
+	for py := 0; py < r.Dy(); py++ {
+		for px := 0; px < r.Dx(); px++ {
+			g.Pix[py*g.Stride+px] = at(r.Min.X+px, r.Min.Y+py)
+		}
+	}
+	return g
 }

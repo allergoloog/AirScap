@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	_ "image/jpeg"
+	"image/jpeg"
 	"image/png"
 	"log/slog"
 	"os"
@@ -64,7 +64,7 @@ func GeneratePDF(pages []vens.Page, dpi int, isBW bool) ([]byte, error) {
 
 		name := fmt.Sprintf("page%d", i)
 		if isBW {
-			img, err := tiff.Decode(bytes.NewReader(p.JPEG))
+			img, err := decodeBWPage(p.JPEG)
 			if err != nil {
 				return nil, fmt.Errorf("decode page %d TIFF: %w", i+1, err)
 			}
@@ -107,7 +107,7 @@ func GenerateOCRPDF(ctx context.Context, pages []vens.Page, dpi int, isBW bool, 
 		var img image.Image
 		var err error
 		if isBW {
-			img, err = tiff.Decode(bytes.NewReader(p.JPEG))
+			img, err = decodeBWPage(p.JPEG)
 		} else {
 			img, _, err = image.Decode(bytes.NewReader(p.JPEG))
 		}
@@ -335,4 +335,14 @@ func toBitonalPNG(img image.Image) *image.Paletted {
 		}
 	}
 	return dst
+}
+
+// decodeBWPage decodes a black-and-white page: a TIFF from the iX500, or a
+// gray JPEG from the iX1500 (which has no bilevel output on this path; the
+// threshold in toBitonalPNG makes it black and white).
+func decodeBWPage(data []byte) (image.Image, error) {
+	if len(data) > 2 && data[0] == 0xff && data[1] == 0xd8 {
+		return jpeg.Decode(bytes.NewReader(data))
+	}
+	return tiff.Decode(bytes.NewReader(data))
 }
