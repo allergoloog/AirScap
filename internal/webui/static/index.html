@@ -14,12 +14,14 @@
       --fill: #E9E9EE; --blue: #0071E3; --bluet: #0062C4; --green: #248A3D; --red: #D70015;
       --dot-ok: #34C759; --dot-warn: #FF9F0A; --dot-bad: #FF3B30; --knob: #FFFFFF;
       --shadow: 0 1px 3px rgba(0,0,0,.16);
+      --seg-on: #FFFFFF;
     }
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: #000000; --card: #1C1C1E; --ink: #F5F5F7; --sub: #AEAEB2; --sep: #38383A;
         --fill: #2C2C2E; --blue: #0A84FF; --bluet: #4DA3FF; --green: #30D158; --red: #FF6961;
         --shadow: 0 1px 3px rgba(0,0,0,.6);
+        --seg-on: #636366; /* lighter than the track, as in iOS; the card colour was darker */
       }
     }
     * { box-sizing: border-box; min-width: 0; }
@@ -60,7 +62,7 @@
     .seg.full { display: flex; width: 100%; }
     .seg.full button { flex: 1; }
     .seg button { border: 0; background: transparent; font-size: 14px; font-weight: 500; padding: 8px 12px; min-height: 34px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
-    .seg button[aria-pressed="true"] { background: var(--card); box-shadow: var(--shadow); }
+    .seg button[aria-pressed="true"] { background: var(--seg-on); box-shadow: var(--shadow); font-weight: 600; }
     .seg button:disabled { opacity: .4; cursor: default; }
 
     .sw { width: 51px; height: 31px; border-radius: 16px; border: 0; background: var(--fill); position: relative; cursor: pointer; flex: none; transition: background .2s; padding: 0; }
