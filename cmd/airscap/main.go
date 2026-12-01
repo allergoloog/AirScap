@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/grandcat/zeroconf"
 
 	"github.com/mzyy94/airscap/internal/config"
+	"github.com/mzyy94/airscap/internal/httpsec"
 	"github.com/mzyy94/airscap/internal/scanner"
 	"github.com/mzyy94/airscap/internal/ssnr"
 	"github.com/mzyy94/airscap/internal/vens"
@@ -32,6 +34,38 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
+	os.Exit(run())
+}
+
+// healthcheck asks the running AirScap for /healthz (Docker HEALTHCHECK). It
+// uses the same listen address settings as the server, so it also works
+// when AIRSCAP_LISTEN_ADDR binds to one LAN address.
+func healthcheck() int {
+	addr := listenAddress(os.Getenv("AIRSCAP_LISTEN_ADDR"), envInt("AIRSCAP_LISTEN_PORT", 8080))
+	host, port, _ := net.SplitHostPort(addr)
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	client := &http.Client{Timeout: 4 * time.Second}
+	resp, err := client.Get("http://" + net.JoinHostPort(host, port) + "/healthz")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, resp.Status)
+		return 1
+	}
+	return 0
+}
+
+// run is the program; it returns the exit code, so that its deferred
+// clean-up (closing the scanner session, mDNS, OCR) also runs on errors.
+func run() int {
 	logLevel := parseLogLevel(envStr("AIRSCAP_LOG_LEVEL", "info"))
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel})))
 
@@ -40,6 +74,9 @@ func main() {
 	password := os.Getenv("AIRSCAP_PASSWORD")
 	passwordFile := os.Getenv("AIRSCAP_PASSWORD_FILE")
 	listenPort := envInt("AIRSCAP_LISTEN_PORT", 8080)
+	// AIRSCAP_LISTEN_ADDR binds the HTTP server to one address (for example
+	// a LAN IP), with or without a port; the default is all addresses.
+	listenAddr := listenAddress(os.Getenv("AIRSCAP_LISTEN_ADDR"), listenPort)
 	deviceName := os.Getenv("AIRSCAP_DEVICE_NAME")
 	dataDir := envStr("AIRSCAP_DATA_DIR", os.Getenv("STATE_DIRECTORY"))
 
@@ -48,12 +85,16 @@ func main() {
 		data, err := os.ReadFile(passwordFile)
 		if err != nil {
 			slog.Error("failed to read password file", "path", passwordFile, "err", err)
-			os.Exit(1)
+			return 1
 		}
 		password = strings.TrimSpace(string(data))
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
+
+	if scannerIP == "" {
+		slog.Warn("AIRSCAP_SCANNER_IP is not set: the scanner is found by broadcast, and any device on the network could answer in its place; set the scanner's fixed IP address")
+	}
 
 	// Discover scanner if IP not specified, or if password is empty (need serial)
 	if scannerIP == "" || password == "" {
@@ -62,7 +103,7 @@ func main() {
 		info, err := vens.FindScanner(ctx, opts)
 		if err != nil {
 			slog.Error("scanner discovery failed", "err", err)
-			os.Exit(1)
+			return 1
 		}
 		if scannerIP == "" {
 			scannerIP = info.DeviceIP
@@ -80,7 +121,7 @@ func main() {
 	identity, err := vens.ComputeIdentity(password)
 	if err != nil {
 		slog.Error("failed to compute identity", "err", err)
-		os.Exit(1)
+		return 1
 	}
 
 	// Create and connect scanner
@@ -92,7 +133,7 @@ func main() {
 	scanner.IX1500BackupDir = dataDir
 	if id, borrowed, err := ssnrIdentity(scannerIP, dataDir); err != nil {
 		slog.Error("invalid iX1500 identity settings", "err", err)
-		os.Exit(1)
+		return 1
 	} else if borrowed {
 		sc.UseSSNRBorrowedIdentity(id)
 	} else {
@@ -122,7 +163,7 @@ func main() {
 		settingsStore, err = config.NewStore(dataDir)
 		if err != nil {
 			slog.Error("failed to create settings store", "dataDir", dataDir, "err", err)
-			os.Exit(1)
+			return 1
 		}
 		slog.Info("settings store initialized", "path", dataDir)
 		// Button scans that cannot be delivered are kept here instead of lost.
@@ -130,6 +171,22 @@ func main() {
 	} else {
 		settingsStore = config.NewMemoryStore()
 		slog.Info("settings store initialized (memory-only, set AIRSCAP_DATA_DIR to persist)")
+	}
+
+	// Saved scans may only go to these folders, so that the web UI cannot be
+	// used to write files elsewhere in the container.
+	if v := os.Getenv("AIRSCAP_SAVE_ROOTS"); v != "" {
+		config.SaveRoots = filepath.SplitList(strings.ReplaceAll(v, ",", string(filepath.ListSeparator)))
+	} else {
+		config.SaveRoots = []string{"/scans"}
+		if dataDir != "" {
+			config.SaveRoots = append(config.SaveRoots, dataDir)
+		}
+	}
+	if p := settingsStore.Get().SavePath; p != "" {
+		if err := config.CheckSavePath(p); err != nil {
+			slog.Warn("the saved scan folder is not allowed; button scans to a folder will be kept in unsent until it is changed", "err", err, "allowed", config.SaveRoots)
+		}
 	}
 
 	// Initialize OCR engine (optional)
@@ -166,6 +223,9 @@ func main() {
 	// Uses scanner.ScanGuard (deadline-based busy flag) so a stuck goroutine
 	// or panic cannot permanently block subsequent scans.
 	scanGuard := scanner.NewScanGuard(5 * time.Minute)
+	// AirScan scans take the same guard, so they cannot collide with a
+	// button scan or a web UI preview.
+	adapter.SetScanGuard(scanGuard)
 	onButtonPress := func() {
 		if !scanGuard.TryAcquire() {
 			slog.Warn("scan already in progress, ignoring button press")
@@ -217,6 +277,8 @@ func main() {
 	}
 
 	btnListener := scanner.NewButtonListener(onButtonPress)
+	// Only the scanner may send scan-button notifications.
+	btnListener.AllowFrom(sc.Host)
 	if err := btnListener.Start(ctx); err != nil {
 		slog.Warn("button listener failed to start", "err", err)
 	}
@@ -300,23 +362,54 @@ func main() {
 		},
 	})
 
+	uiAuth, generated, err := httpsec.LoadAuth(os.Getenv, dataDir)
+	if err != nil {
+		slog.Error("web UI login settings", "err", err)
+		return 1
+	}
+	switch {
+	case uiAuth.Disabled:
+		slog.Warn("web UI login is turned off (AIRSCAP_UI_AUTH=none); anyone who can reach the port can change the settings")
+	case generated != "":
+		slog.Warn("web UI password generated; log in with the user name and the password in this file, or set AIRSCAP_UI_PASSWORD", "user", uiAuth.User, "file", generated)
+	case !uiAuth.Configured():
+		slog.Error("web UI is closed: set AIRSCAP_UI_PASSWORD (or AIRSCAP_UI_PASSWORD_FILE), or AIRSCAP_DATA_DIR to generate one")
+	}
+	allowedHosts := splitList(os.Getenv("AIRSCAP_ALLOWED_HOSTS"))
+
+	// eSCL request bodies are small XML documents (scan settings).
+	esclHandler := httpsec.MaxBody(1<<20, esclServer)
+	uiHandler := uiAuth.Middleware(httpsec.SameOrigin(httpsec.MaxBody(1<<20,
+		http.StripPrefix("/ui", webui.NewHandler(sc, adapter, listenPort, settingsStore, scanStatus, version, scanGuard, ocrEngine)))))
+
 	mux := http.NewServeMux()
 	// Serve at /eSCL/ for clients using the rs TXT record (sane-airscan, macOS)
-	mux.Handle("/eSCL/", http.StripPrefix("/eSCL", esclServer))
-	// Web UI for status and settings
-	mux.Handle("/ui/", http.StripPrefix("/ui", webui.NewHandler(sc, adapter, listenPort, settingsStore, scanStatus, version, scanGuard, ocrEngine)))
-	// Also serve at root for clients that ignore rs (sane-escl)
+	mux.Handle("/eSCL/", http.StripPrefix("/eSCL", esclHandler))
+	// Web UI for status and settings (login required)
+	mux.Handle("/ui/", uiHandler)
 	// A browser opening http://<host>:<port>/ lands on the web UI; eSCL
 	// clients never request the bare root.
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/ui/", http.StatusFound)
 	})
-	mux.Handle("/", esclServer)
+	// Also serve eSCL at root for clients that ignore rs (sane-escl)
+	mux.Handle("/", esclHandler)
 
-	addr := fmt.Sprintf(":%d", listenPort)
+	// Health check for Docker: no login, no Host check, nothing revealed.
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("ok\n"))
+	})
+	root.Handle("/", httpsec.HostCheck(allowedHosts, mux))
+
 	httpServer := &http.Server{
-		Addr:    addr,
-		Handler: logMiddleware(mux),
+		Addr:              listenAddr,
+		Handler:           logMiddleware(root),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      5 * time.Minute, // a preview scan answers when the scan is done
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 
 	// Start mDNS advertisement
@@ -339,19 +432,23 @@ func main() {
 		nil,
 	)
 	if err != nil {
+		// Returning (not os.Exit) runs the deferred clean-up, such as
+		// closing the scanner session.
 		slog.Error("mDNS registration failed", "err", err)
-		os.Exit(1)
+		return 1
 	}
 	defer mdnsServer.Shutdown()
 	slog.Info("mDNS registered", "name", deviceName, "service", "_uscan._tcp")
 
 	// Start HTTP server
+	var serveFailed atomic.Bool
 	go func() {
 		localIP := vens.GetLocalIP(sc.Host())
 		hostPort := net.JoinHostPort(localIP, strconv.Itoa(listenPort))
-		slog.Info("eSCL server starting", "addr", addr, "escl", fmt.Sprintf("http://%s/eSCL", hostPort), "ui", fmt.Sprintf("http://%s/ui/", hostPort))
+		slog.Info("eSCL server starting", "addr", listenAddr, "escl", fmt.Sprintf("http://%s/eSCL", hostPort), "ui", fmt.Sprintf("http://%s/ui/", hostPort))
 		if err := httpServer.ListenAndServe(); err != http.ErrServerClosed {
 			slog.Error("HTTP server error", "err", err)
+			serveFailed.Store(true)
 			cancel()
 		}
 	}()
@@ -368,6 +465,28 @@ func main() {
 	}
 
 	slog.Info("shutdown complete")
+	if serveFailed.Load() {
+		return 1
+	}
+	return 0
+}
+
+// listenAddress turns AIRSCAP_LISTEN_ADDR into a listen address: empty means
+// all addresses on port; a host or IP without a port gets port.
+func listenAddress(v string, port int) string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return fmt.Sprintf(":%d", port)
+	}
+	if _, _, err := net.SplitHostPort(v); err == nil {
+		return v
+	}
+	return net.JoinHostPort(strings.Trim(v, "[]"), strconv.Itoa(port))
+}
+
+// splitList splits a comma- or space-separated list.
+func splitList(v string) []string {
+	return strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
 }
 
 func envStr(key, fallback string) string {

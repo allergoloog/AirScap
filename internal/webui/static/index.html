@@ -629,7 +629,7 @@
         this.scanPreview.scanning = true;
         this.scanPreview.error = '';
         try {
-          const resp = await fetch('api/scan/preview', { method: 'POST' });
+          const resp = await fetch('api/scan/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
           const data = await resp.json();
           if (!resp.ok) { this.scanPreview.error = data.error || this.t('scanFailed'); return; }
           this.scanPreview.pages = data.pages;
