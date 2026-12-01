@@ -92,6 +92,14 @@ func (d *Device) checkUser() error {
 	// so nothing is written.
 	if len(users.ConnUser.Users) == 0 {
 		slog.Info("iX1500: the scanner has no registered users; connecting without adding one")
+		// The profiles then belong to the single-mode user. Announcing that
+		// user ID lets the touch panel scan to this host (with our own ID
+		// the panel sent only 0x10 notices and the scanner dropped the
+		// connection). Runtime only; the identity file is not changed.
+		if owner := profileOwner(users.Profiles); owner != "" && !strings.EqualFold(owner, d.ctl.Ident.UserID) {
+			slog.Info("iX1500: using the user ID that owns the scanner's profiles", "profiles", len(users.Profiles))
+			d.ctl.Ident.UserID = owner
+		}
 		return nil
 	}
 	if !users.IsUser(d.ctl.Ident) {
@@ -142,6 +150,22 @@ func (d *Device) Close() {
 
 // PickProfile chooses the profile to select before a scan: one of our own
 // user, else one for our host address, else the first.
+// profileOwner returns the user ID that owns most profiles, or "".
+func profileOwner(profiles []Profile) string {
+	count := map[string]int{}
+	best := ""
+	for _, p := range profiles {
+		if p.UserID == "" {
+			continue
+		}
+		count[p.UserID]++
+		if count[p.UserID] > count[best] {
+			best = p.UserID
+		}
+	}
+	return best
+}
+
 func PickProfile(profiles []Profile, userID, hostIP string) (Profile, error) {
 	if len(profiles) == 0 {
 		return Profile{}, errors.New("the scanner has no profiles for the selected user")

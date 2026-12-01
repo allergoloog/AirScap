@@ -442,6 +442,9 @@ func TestEmptyUserListConnectsWithoutClaim(t *testing.T) {
 			t.Errorf("sent %s to a scanner without users", c)
 		}
 	}
+	if got := d.Identity().UserID; got != "BBBB" {
+		t.Errorf("user ID %q, want the profiles' owner", got)
+	}
 }
 
 func TestClaimAddsUser(t *testing.T) {
