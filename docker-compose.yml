@@ -37,6 +37,8 @@ services:
       # iX1500 pages: "180" turns them around, "false" disables cropping.
       AIRSCAP_IX1500_ROTATE: ${IX1500_ROTATE:-0}
       AIRSCAP_IX1500_CROP: ${IX1500_CROP:-true}
+      # Straighten pages that went in crooked ("false" disables).
+      AIRSCAP_IX1500_DESKEW: ${IX1500_DESKEW:-true}
       TZ: ${TZ:-Europe/Amsterdam}
     volumes:
       # Settings made in the web UI are kept here.

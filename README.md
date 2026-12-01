@@ -225,6 +225,7 @@ Scanner discovery and startup settings are configured via environment variables.
 | `AIRSCAP_IX1500_NAME` | `AirScap` | iX1500: user name shown on the touch panel (max. 30 characters) | |
 | `AIRSCAP_HOST_ID` / `AIRSCAP_USER_ID` | &mdash; | iX1500: use an existing scanner user instead (e.g. ScanSnap Home's) | |
 | `AIRSCAP_IX1500_CROP` | `true` | iX1500: crop pages to the paper | |
+| `AIRSCAP_IX1500_DESKEW` | `true` | iX1500: straighten pages that went in crooked | |
 | `AIRSCAP_IX1500_ROTATE` | `0` | iX1500: `180` turns pages around | |
 
 \* If you have changed the default password, specify the password you set. Use one or the other.

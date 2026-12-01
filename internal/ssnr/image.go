@@ -5,6 +5,8 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"log/slog"
+	"math"
 	"sort"
 )
 
@@ -24,6 +26,7 @@ const (
 // PageOptions controls ProcessPage.
 type PageOptions struct {
 	Crop      bool
+	Deskew    bool // straighten crooked paper (before cropping)
 	Rotate180 bool
 	Quality   int // JPEG quality for re-encoding
 }
@@ -36,8 +39,15 @@ func ProcessPage(b []byte, o PageOptions) ([]byte, int, int, error) {
 		return nil, 0, 0, err
 	}
 	r := src.Bounds()
-	if !o.Crop && !o.Rotate180 {
+	if !o.Crop && !o.Rotate180 && !o.Deskew {
 		return b, r.Dx(), r.Dy(), nil
+	}
+	if o.Deskew {
+		angle, ok := SkewAngle(src)
+		slog.Debug("iX1500 deskew", "measured", ok, "degrees", math.Round(angle*1800/math.Pi)/10)
+		if ok && math.Abs(angle) >= deskewMin {
+			src = rotate(src, angle, backgroundLevel(src))
+		}
 	}
 	img := src
 	if o.Crop {
@@ -182,17 +192,25 @@ func percentile(hist []int, n int) int {
 }
 
 // span returns the range of a brightness profile that belongs to the paper.
-func span(p []int) (int, int, bool) {
+// levels returns the background and paper brightness of a row or column
+// profile; ok is false when the paper does not stand out.
+func levels(p []int) (bg, paper int, ok bool) {
 	n := len(p)
 	edge := max(2, n/100)
-	bg := 255
+	bg = 255
 	for _, v := range append(append([]int{}, p[:edge]...), p[n-edge:]...) {
 		bg = min(bg, v)
 	}
 	mid := append([]int{}, p[n/4:3*n/4]...)
 	sort.Ints(mid)
-	paper := mid[len(mid)*9/10] // brightest rows/columns; dense text pulls the median down
-	if paper-bg < cropMinContrast {
+	paper = mid[len(mid)*9/10] // brightest rows/columns; dense text pulls the median down
+	return bg, paper, paper-bg >= cropMinContrast
+}
+
+func span(p []int) (int, int, bool) {
+	n := len(p)
+	bg, paper, ok := levels(p)
+	if !ok {
 		return 0, 0, false
 	}
 	thr := float64(paper+bg) / 2
