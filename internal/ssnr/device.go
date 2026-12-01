@@ -86,6 +86,14 @@ func (d *Device) checkUser() error {
 	if d.Borrowed {
 		return nil
 	}
+	// An empty user list (seen on a scanner used by ScanSnap Home for
+	// Windows in single mode: the reply has profiles but no users and no
+	// panel selection) accepts RESERVE for any host ID. No user is needed,
+	// so nothing is written.
+	if len(users.ConnUser.Users) == 0 {
+		slog.Info("iX1500: the scanner has no registered users; connecting without adding one")
+		return nil
+	}
 	if !users.IsUser(d.ctl.Ident) {
 		if !d.AllowClaim {
 			return ErrNotAUser
