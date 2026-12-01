@@ -15,6 +15,12 @@ import (
 type Device struct {
 	ctl *Control
 
+	// AllowClaim lets Connect add this host as a user when it is not one
+	// yet. That WRITES TO THE SCANNER; only set it on the user's request.
+	AllowClaim bool
+	// Backup receives the scanner's user list before a claim changes it.
+	Backup func([]byte)
+
 	mu       sync.Mutex
 	sess     *Session
 	scanning bool
@@ -39,11 +45,52 @@ func (d *Device) Connect(ctx context.Context) error {
 		d.sess.Close()
 		d.sess = nil
 	}
+	if err := d.checkUser(); err != nil {
+		return err
+	}
 	s, err := OpenSession(ctx, d.ctl)
 	if err != nil {
 		return err
 	}
 	d.sess = s
+	return nil
+}
+
+var (
+	// ErrNotAUser: this host is not a user on the scanner (and claiming is off).
+	ErrNotAUser = errors.New("this host is not a user on the scanner")
+	// ErrOtherUserSelected: the touch panel has another user selected. Only
+	// read-only commands were sent; it is safe to check again later.
+	ErrOtherUserSelected = errors.New("another user is selected on the scanner's touch panel")
+)
+
+// checkUser reads the user list (0x13, 0x0100: read-only) before a session
+// is opened, adds this host as a user if allowed, and checks the panel
+// selection, so that RESERVE is only sent when it can succeed.
+func (d *Device) checkUser() error {
+	if _, err := d.ctl.DeviceName(); err != nil {
+		return fmt.Errorf("device name: %w", err)
+	}
+	users, err := d.ctl.GetUsers()
+	if err != nil {
+		return fmt.Errorf("read users: %w", err)
+	}
+	if !users.IsUser(d.ctl.Ident) {
+		if !d.AllowClaim {
+			return ErrNotAUser
+		}
+		hostIP, err := LocalIPFor(d.ctl.IP)
+		if err != nil {
+			return err
+		}
+		if err := d.ctl.Claim(hostIP, d.Backup); err != nil {
+			return fmt.Errorf("add user: %w", err)
+		}
+		return fmt.Errorf("%w: select %q there", ErrOtherUserSelected, d.ctl.Ident.Name)
+	}
+	if is, ok := users.SelectedIs(d.ctl.Ident); ok && !is {
+		return fmt.Errorf("%w: select %q there", ErrOtherUserSelected, d.ctl.Ident.Name)
+	}
 	return nil
 }
 

@@ -87,9 +87,13 @@ func main() {
 	sc := scanner.New(scannerIP, vens.DefaultDataPort, vens.DefaultControlPort, identity)
 	scanner.IX1500Rotate180 = envStr("AIRSCAP_IX1500_ROTATE", "0") == "180"
 	scanner.IX1500Crop = envStr("AIRSCAP_IX1500_CROP", "true") != "false"
-	if id, err := ssnrIdentity(scannerIP, dataDir); err != nil {
+	scanner.IX1500Claim = envStr("AIRSCAP_IX1500_CLAIM", "false") == "true"
+	scanner.IX1500BackupDir = dataDir
+	if id, borrowed, err := ssnrIdentity(scannerIP, dataDir); err != nil {
 		slog.Error("invalid iX1500 identity settings", "err", err)
 		os.Exit(1)
+	} else if borrowed {
+		sc.UseSSNRBorrowedIdentity(id)
 	} else {
 		sc.UseSSNRIdentity(id)
 	}
@@ -444,9 +448,10 @@ func logMiddleware(next http.Handler) http.Handler {
 // With AIRSCAP_HOST_ID and AIRSCAP_USER_ID, AirScap uses an existing user
 // from the scanner, such as the ScanSnap Home user (registry values
 // SingleModeID and UserID under HKCU\Software\PFU\ScanSnap Home). Without
-// them it keeps its own identity in the data directory; that identity only
-// works after it has been added to the scanner as a user.
-func ssnrIdentity(scannerIP, dataDir string) (ssnr.Identity, error) {
+// them it keeps its own identity in the data directory; with
+// AIRSCAP_IX1500_CLAIM=true it adds that identity to the scanner as a user
+// (name AIRSCAP_IX1500_NAME, default "AirScap"), to be selected on the panel.
+func ssnrIdentity(scannerIP, dataDir string) (ssnr.Identity, bool, error) {
 	var mac [6]byte
 	if ip, err := ssnr.LocalIPFor(scannerIP); err == nil {
 		if m, err := ssnr.LocalMAC(ip); err == nil {
@@ -457,21 +462,22 @@ func ssnrIdentity(scannerIP, dataDir string) (ssnr.Identity, error) {
 	if hostID != "" || userID != "" {
 		hid, err := ssnr.ParseHostID(hostID)
 		if err != nil {
-			return ssnr.Identity{}, fmt.Errorf("AIRSCAP_HOST_ID: %w", err)
+			return ssnr.Identity{}, false, fmt.Errorf("AIRSCAP_HOST_ID: %w", err)
 		}
 		uid, err := ssnr.ParseUserID(userID)
 		if err != nil {
-			return ssnr.Identity{}, fmt.Errorf("AIRSCAP_USER_ID: %w", err)
+			return ssnr.Identity{}, false, fmt.Errorf("AIRSCAP_USER_ID: %w", err)
 		}
 		if mac == ([6]byte{}) {
 			mac = [6]byte{0x02, 0, 0, 0, 0, 1}
 		}
 		slog.Info("iX1500: using the configured existing scanner user")
-		return ssnr.Identity{Name: "AirScap", HostID: hid, UserID: uid, MAC: mac, HostPort: ssnr.DefaultHostPort}, nil
+		return ssnr.Identity{Name: "AirScap", HostID: hid, UserID: uid, MAC: mac, HostPort: ssnr.DefaultHostPort}, true, nil
 	}
 	dir := dataDir
 	if dir == "" {
 		dir = os.TempDir()
 	}
-	return ssnr.LoadOrCreateIdentity(dir+"/ssnr-identity.json", "AirScap", mac)
+	id, err := ssnr.LoadOrCreateIdentity(dir+"/ssnr-identity.json", envStr("AIRSCAP_IX1500_NAME", "AirScap"), mac)
+	return id, false, err
 }
