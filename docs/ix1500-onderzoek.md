@@ -473,3 +473,12 @@ Branch `ix1500-ssnr`. Gedaan, nog niet tegen de echte scanner getest:
 
 Nog open: het eerste beeld na 180° draaien heeft nog de achtergrondrand (bijsnijden niet gebouwd); combinaties anders dan grijs/150, kleur/300, kleur/600 zijn afgeleid; `200 dpi` wordt 300.
 
+### 11.6 Eerste echte scan (1 december 2026)
+
+Met de ScanSnap Home-identiteit (`AIRSCAP_HOST_ID` + `AIRSCAP_USER_ID`), ScanSnap Home uit:
+
+- Eerste poging: E7 gaf CHECK CONDITION en de scanner sloot het scankanaal. Oorzaak: lengtebyte in de E7-CDB op de verkeerde plek (eigen typfout). Na herstel: sessie open, C2-polling en aanmelden elke 10 s stabiel.
+- C2-status tijdens de sessie: bytes 32–39 (geselecteerde gebruiker) = `ffffffffffffffff`, byte 3 = `0x80` (lader leeg), byte 16 = `0xe0`. `RESERVE` werd toch geaccepteerd; `ff…ff` betekent dus mogelijk "geen keuze nodig" (één gebruiker). Onzeker.
+- Scan: `0x0100` (antwoord ~7 kB JSON) → profiel "Scan to Paperless" gekozen (eigen gebruiker) → `D5 D8 E9 D4 03 E0`, dan voor- en achterkant om en om in blokken van 128 kB, beide eindigend met CHECK CONDITION + EOM → beeldinfo → `E0` geeft "geen papier" → `D6`. Eén vel kleur/300 in ~16 s. PDF naar Paperless-ngx geüpload.
+- Beeldinfo bij kleur/300: breedte `0xa30`, max. hoogte `0x1130`, hoogte `0xe60`, dpi `0x12c` (300) op offset 16 en 20.
+
