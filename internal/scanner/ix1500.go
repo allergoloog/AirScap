@@ -24,6 +24,8 @@ var (
 	IX1500Rotate180 = false
 	// IX1500Crop crops pages to the paper (the scanner sends the whole scan area).
 	IX1500Crop = true
+	// IX1500Deskew straightens pages that went in crooked (before cropping).
+	IX1500Deskew = true
 	// IX1500Claim lets AirScap add itself as a user on the scanner when it is
 	// not one yet. That writes to the scanner; set from AIRSCAP_IX1500_CLAIM.
 	IX1500Claim = false
@@ -148,7 +150,7 @@ func (s *Scanner) scanSSNR(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.
 			if len(img) == 0 {
 				continue
 			}
-			out, w, h, err := ssnr.ProcessPage(img, ssnr.PageOptions{Crop: IX1500Crop, Rotate180: IX1500Rotate180, Quality: 90})
+			out, w, h, err := ssnr.ProcessPage(img, ssnr.PageOptions{Crop: IX1500Crop, Deskew: IX1500Deskew, Rotate180: IX1500Rotate180, Quality: 90})
 			if err != nil {
 				slog.Warn("could not process page, keeping it as delivered", "err", err)
 				out, w, h = img, 0, 0
