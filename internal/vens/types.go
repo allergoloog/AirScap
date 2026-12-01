@@ -18,6 +18,7 @@ const (
 	QualityNormal    Quality = 1 // 150 DPI
 	QualityFine      Quality = 2 // 200 DPI
 	QualitySuperFine Quality = 3 // 300 DPI
+	QualityExcellent Quality = 4 // 600 DPI; iX1500 only (the iX500 path uses 300)
 )
 
 // QualityDPI maps Quality to actual DPI values.
@@ -26,6 +27,7 @@ var QualityDPI = map[Quality]int{
 	QualityNormal:    150,
 	QualityFine:      200,
 	QualitySuperFine: 300,
+	QualityExcellent: 600,
 }
 
 // PaperSize represents supported paper sizes.

@@ -163,8 +163,19 @@ func (h *handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	caps := h.adapter.Capabilities()
+	// The iX1500 offers 600 dpi (200 would be scanned at 300); before the
+	// first discovery both are offered, so a saved choice is not reset.
+	resolutions := []int{0, 150, 200, 300}
+	if h.sc != nil {
+		switch h.sc.Format() {
+		case "ssNR":
+			resolutions = []int{0, 150, 300, 600}
+		case "":
+			resolutions = []int{0, 150, 200, 300, 600}
+		}
+	}
 	resp.Caps = capsInfo{
-		Resolutions: []int{0, 150, 200, 300},
+		Resolutions: resolutions,
 		ColorModes:  []string{"auto", "color", "grayscale", "bw"},
 		Duplex:      caps.ADFDuplex != nil,
 		Formats:     caps.DocumentFormats,
