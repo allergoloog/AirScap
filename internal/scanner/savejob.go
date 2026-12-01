@@ -97,6 +97,8 @@ func SettingsToScanConfig(s config.Settings) vens.ScanConfig {
 		cfg.Quality = vens.QualityFine
 	case 300:
 		cfg.Quality = vens.QualitySuperFine
+	case 600:
+		cfg.Quality = vens.QualityExcellent
 	default:
 		cfg.Quality = vens.QualityAuto
 	}

@@ -221,6 +221,9 @@ func (s *Scanner) Scan(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.Page
 	if s.isSSNR() {
 		return s.scanSSNR(cfg, onPage)
 	}
+	if cfg.Quality == vens.QualityExcellent {
+		cfg.Quality = vens.QualitySuperFine // 600 dpi is offered for the iX1500 only
+	}
 	slog.Info("starting scan", "colorMode", cfg.ColorMode, "quality", cfg.Quality, "duplex", cfg.Duplex, "paperSize", cfg.PaperSize)
 	dataCh := vens.NewDataChannel(s.host, s.dataPort, s.token)
 	pages, err := dataCh.RunScan(cfg, onPage)

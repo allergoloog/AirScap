@@ -183,14 +183,15 @@ Then put paper in and press Scan on the touch panel: AirScap scans and saves the
 | Drop blank reverse sides, crop to the paper, straighten crooked pages | tested |
 | Scan preview in the web UI | tested |
 | Own user "AirScap" on a scanner that has users (claim) | implemented, tested against a simulated scanner only |
-| Gray, 150/600 dpi | implemented, not yet tested on the device |
+| Gray, black and white | implemented (AirScap converts the pages), not yet tested on the device |
+| 150 and 600 dpi | implemented, not yet tested on the device |
 | Scanning via AirScan/eSCL (Image Capture, Windows Scan, SANE) | not yet: use the touch panel or the web UI |
 
 Notes:
 - While a program has a session with the scanner, it ignores discovery, and it stays silent for up to 90 seconds afterwards. Only one program (AirScap or ScanSnap Home) can use the scanner at a time.
 - After a rejected connection AirScap does not retry automatically, because repeated attempts can keep the scanner busy until it is switched off. Restart AirScap to try again.
 - Pages arrive upright with the usual way of loading; `AIRSCAP_IX1500_ROTATE=180` turns them around if needed.
-- 200 dpi ("fine") is scanned at 300 dpi.
+- Resolutions: 150, 300 and 600 dpi (600 dpi colour follows a ScanSnack capture; gray at 300 and 600 dpi is scanned in colour and converted). 600 dpi colour needs a few hundred MB of memory per page while straightening.
 - With duplex, blank reverse sides are dropped when blank page removal is on (the default).
 
 The command sequences follow [ScanSnack](https://github.com/elte0/scansnack) (MIT), which documented and tested them on a real iX1500; AirScap's Go code is an independent implementation. Some findings (unicast-only discovery, the meaning of RESERVE -4, blank reverse sides) come from the protocol notes of [panelbeater](https://github.com/appositeit/panelbeater); no code was taken from it. Research notes (Dutch): [docs/ix1500-onderzoek.md](docs/ix1500-onderzoek.md).

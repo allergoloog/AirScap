@@ -44,6 +44,14 @@ func (s *Scanner) UseSSNRIdentity(id ssnr.Identity) {
 	s.ssnrIdent = &id
 }
 
+// Format is the protocol the scanner announced at discovery ("VENS" or
+// "ssNR"), or "" before the first discovery. It stays known while offline.
+func (s *Scanner) Format() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.format
+}
+
 func (s *Scanner) isSSNR() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -134,8 +142,11 @@ func (s *Scanner) connectSSNR(ctx context.Context) error {
 // against captures: gray/150 and color/600; color/300 accepted live.
 func ssnrSettings(cfg vens.ScanConfig) ssnr.Settings {
 	st := ssnr.Settings{Color: cfg.ColorMode != vens.ColorGray && cfg.ColorMode != vens.ColorBW, Duplex: cfg.Duplex, DPI: 300}
-	if cfg.Quality == vens.QualityNormal {
+	switch cfg.Quality {
+	case vens.QualityNormal:
 		st.DPI = 150
+	case vens.QualityExcellent:
+		st.DPI = 600
 	}
 	return st
 }
