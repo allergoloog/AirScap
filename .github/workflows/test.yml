@@ -19,7 +19,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
-          go-version: "1.26.0"
+          go-version: "1.26.x" # latest patch release: security fixes in the standard library
 
       - name: Run tests
         env:
