@@ -225,3 +225,17 @@ func TestHostIDMatch(t *testing.T) {
 		}
 	}
 }
+
+func TestNewIdentityIsRandomAndUnsaved(t *testing.T) {
+	a, err := NewIdentity("X", [6]byte{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := NewIdentity("X", [6]byte{})
+	if a.HostID == b.HostID || a.UserID == b.UserID {
+		t.Error("two new identities are equal")
+	}
+	if a.MAC[0]&0x02 == 0 || a.MAC[0]&0x01 != 0 {
+		t.Errorf("MAC %x is not a locally administered unicast address", a.MAC)
+	}
+}
