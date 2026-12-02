@@ -31,19 +31,109 @@ type PageOptions struct {
 	// AirScap converts it itself.
 	Gray      bool
 	Rotate180 bool
-	Quality   int // JPEG quality for re-encoding
+	// AutoRotate measures whether the text is upside down and turns the
+	// page if so (see DetectUpsideDown). When the measurement is unclear,
+	// Rotate180 decides as before.
+	AutoRotate bool
+	DPI        int // scan resolution, for AutoRotate (0: 300)
+	Quality    int // JPEG quality for re-encoding
 }
 
 // ProcessPage applies the options and returns the new JPEG and its size.
 // Without any option the input is returned unchanged.
 func ProcessPage(b []byte, o PageOptions) ([]byte, int, int, error) {
+	p := ProcessSheet([][]byte{b}, o)[0]
+	return p.JPEG, p.Width, p.Height, p.Err
+}
+
+// ProcessedPage is one side returned by ProcessSheet.
+type ProcessedPage struct {
+	JPEG          []byte // nil for an empty side
+	Width, Height int
+	Err           error // the side could not be processed
+}
+
+// ProcessSheet processes the sides of one sheet (front, back). With
+// AutoRotate, a side whose orientation is unclear (a cover page with little
+// text, say) follows the other side of the same sheet: a sheet fed upside
+// down has both sides upside down. If neither side is clear, Rotate180
+// decides.
+func ProcessSheet(sides [][]byte, o PageOptions) []ProcessedPage {
+	out := make([]ProcessedPage, len(sides))
+	imgs := make([]image.Image, len(sides))
+	orient := make([]Orientation, len(sides))
+	for i, b := range sides {
+		if len(b) == 0 {
+			continue
+		}
+		img, err := preparePage(b, o)
+		if err != nil {
+			out[i].Err = err
+			continue
+		}
+		if img == nil { // nothing to do: keep the JPEG as it is
+			cfg, err := jpeg.DecodeConfig(bytes.NewReader(b))
+			out[i] = ProcessedPage{JPEG: b, Width: cfg.Width, Height: cfg.Height, Err: err}
+			continue
+		}
+		imgs[i] = img
+		if o.AutoRotate {
+			orient[i] = DetectUpsideDown(img, o.DPI)
+			slog.Debug("iX1500 orientation", "side", i, "ratio", math.Round(orient[i].Ratio*100)/100,
+				"lines", orient[i].Lines, "decided", orient[i].Decided, "upside_down", orient[i].Flip)
+		}
+	}
+	for i, img := range imgs {
+		if img == nil {
+			continue
+		}
+		flip := o.Rotate180
+		if o.AutoRotate {
+			if d, ok := sheetOrientation(orient, i); ok {
+				flip = d
+			}
+		}
+		if flip {
+			img = rotate180(img)
+		}
+		var buf bytes.Buffer
+		q := o.Quality
+		if q == 0 {
+			q = 90
+		}
+		if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: q}); err != nil {
+			out[i].Err = err
+			continue
+		}
+		nb := img.Bounds()
+		out[i] = ProcessedPage{JPEG: buf.Bytes(), Width: nb.Dx(), Height: nb.Dy()}
+	}
+	return out
+}
+
+// sheetOrientation decides side i: its own measurement if clear, otherwise
+// that of another side of the sheet if exactly one decision is available.
+func sheetOrientation(orient []Orientation, i int) (flip, ok bool) {
+	if orient[i].Decided {
+		return orient[i].Flip, true
+	}
+	for j, o := range orient {
+		if j != i && o.Decided {
+			return o.Flip, true
+		}
+	}
+	return false, false
+}
+
+// preparePage decodes and applies everything but turning. It returns nil
+// when no option asks for a change.
+func preparePage(b []byte, o PageOptions) (image.Image, error) {
+	if !o.Crop && !o.Rotate180 && !o.Deskew && !o.Gray && !o.AutoRotate {
+		return nil, nil
+	}
 	src, err := jpeg.Decode(bytes.NewReader(b))
 	if err != nil {
-		return nil, 0, 0, err
-	}
-	r := src.Bounds()
-	if !o.Crop && !o.Rotate180 && !o.Deskew && !o.Gray {
-		return b, r.Dx(), r.Dy(), nil
+		return nil, err
 	}
 	if o.Gray {
 		src = toGray(src)
@@ -65,19 +155,7 @@ func ProcessPage(b []byte, o PageOptions) ([]byte, int, int, error) {
 			}
 		}
 	}
-	if o.Rotate180 {
-		img = rotate180(img)
-	}
-	var out bytes.Buffer
-	q := o.Quality
-	if q == 0 {
-		q = 90
-	}
-	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: q}); err != nil {
-		return nil, 0, 0, err
-	}
-	nb := img.Bounds()
-	return out.Bytes(), nb.Dx(), nb.Dy(), nil
+	return img, nil
 }
 
 // Rotate180JPEG turns a JPEG by 180°.
