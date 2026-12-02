@@ -19,19 +19,21 @@ import (
 // Only 180° is detected; pages lying sideways (90°/270°) are left alone.
 
 const (
-	orientDPI       = 150  // analysis resolution
-	orientStrip     = 200  // strip width at orientDPI (~1.3 inch)
-	orientCell      = 64   // background cells at orientDPI
-	orientMinLineH  = 10   // text line height at orientDPI: ~5 to ~29 pt
-	orientMaxLineH  = 60   //
-	orientCore      = 0.45 // core rows have at least this share of the line's peak ink
-	orientMinLines  = 10   // fewer measured lines: undecided
-	orientMinMargin = 1.5  // ratio above/below must differ from 1 by this factor
+	orientDPI      = 150  // analysis resolution
+	orientStrip    = 200  // strip width at orientDPI (~1.3 inch)
+	orientCell     = 64   // background cells at orientDPI
+	orientMinLineH = 10   // text line height at orientDPI: ~5 to ~29 pt
+	orientMaxLineH = 60   //
+	orientCore     = 0.45 // core rows have at least this share of the line's peak ink
+	orientLineLean = 0.2  // a line votes when (above-below)/(above+below) exceeds this
+	orientMinVotes = 6    // net votes needed to decide
+	orientMinShare = 0.25 // and net votes as a share of all measured lines
 )
 
 // Orientation is the result of DetectUpsideDown.
 type Orientation struct {
-	Ratio   float64 // ink above the core / ink below it (>1: upright)
+	Ratio   float64 // ink above the core / ink below it, all lines (>1: upright); for the log
+	Votes   int     // lines leaning upright minus lines leaning upside down
 	Lines   int     // text lines measured
 	Decided bool    // the evidence is clear enough to act on
 	Flip    bool    // the page is upside down (only meaningful when Decided)
@@ -44,28 +46,29 @@ func DetectUpsideDown(src image.Image, dpi int) Orientation {
 		return Orientation{}
 	}
 	ink := orientInk(g, w, h)
+	var o Orientation
 	var up, down float64
-	lines := 0
 	for x0 := 0; x0+orientStrip/2 <= w; x0 += orientStrip / 2 {
 		x1 := min(x0+orientStrip, w)
-		u, d, n := stripLines(ink, w, h, x0, x1)
+		u, d, v, n := stripLines(ink, w, h, x0, x1)
 		up += u
 		down += d
-		lines += n
+		o.Votes += v
+		o.Lines += n
 	}
-	o := Orientation{Lines: lines}
 	if down > 0 {
 		o.Ratio = up / down
-	} else if up > 0 {
-		o.Ratio = orientMinMargin * 10
 	}
-	if lines >= orientMinLines && o.Ratio > 0 {
-		switch {
-		case o.Ratio >= orientMinMargin:
-			o.Decided = true
-		case o.Ratio <= 1/orientMinMargin:
-			o.Decided, o.Flip = true, true
-		}
+	// Each line votes, rather than adding up all ink: symmetric marks
+	// (boxes, bullets, form fields) would otherwise pull the total towards
+	// 1, as on a filled-in form where the summed ratio was 0.82 but 46 more
+	// lines leaned upside down than upright.
+	v := o.Votes
+	if v < 0 {
+		v = -v
+	}
+	if v >= orientMinVotes && float64(v) >= orientMinShare*float64(o.Lines) {
+		o.Decided, o.Flip = true, o.Votes < 0
 	}
 	return o
 }
@@ -99,7 +102,7 @@ func orientGray(src image.Image, dpi int) ([]uint8, int, int) {
 
 // orientInk marks text pixels: clearly darker than a light local background,
 // or clearly lighter than a dark one. The local background is the median of
-// a cell, smoothed over its neighbours.
+// cell of orientCell pixels.
 func orientInk(g []uint8, w, h int) []bool {
 	cw, ch := (w+orientCell-1)/orientCell, (h+orientCell-1)/orientCell
 	med := make([]int, cw*ch)
@@ -131,9 +134,10 @@ func orientInk(g []uint8, w, h int) []bool {
 	return ink
 }
 
-// stripLines finds text lines in columns [x0, x1) and adds up the ink above
-// and below each line's core.
-func stripLines(ink []bool, w, h, x0, x1 int) (up, down float64, n int) {
+// stripLines finds text lines in columns [x0, x1), adds up the ink above
+// and below each line's core, and counts each line as a vote: +1 when it
+// clearly leans upright, -1 when it clearly leans upside down.
+func stripLines(ink []bool, w, h, x0, x1 int) (up, down float64, votes, n int) {
 	rows := make([]float64, h)
 	for y := 0; y < h; y++ {
 		c := 0
@@ -182,10 +186,16 @@ func stripLines(ink []bool, w, h, x0, x1 int) (up, down float64, n int) {
 					up += u
 					down += d
 					n++
+					switch lean := (u - d) / (u + d); {
+					case lean > orientLineLean:
+						votes++
+					case lean < -orientLineLean:
+						votes--
+					}
 				}
 			}
 		}
 		y = end
 	}
-	return up, down, n
+	return up, down, votes, n
 }

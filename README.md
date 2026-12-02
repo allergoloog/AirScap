@@ -229,6 +229,7 @@ Scanner discovery and startup settings are configured via environment variables.
 | `AIRSCAP_HOST_ID` / `AIRSCAP_USER_ID` | &mdash; | iX1500: use an existing scanner user instead (e.g. ScanSnap Home's) | |
 | `AIRSCAP_IX1500_CROP` | `true` | iX1500: crop pages to the paper | |
 | `AIRSCAP_IX1500_DESKEW` | `true` | iX1500: straighten pages that went in crooked | |
+| `AIRSCAP_IX1500_RAW_DIR` | &mdash; | iX1500: keep every page as the scanner sent it in this folder (for diagnosing cropping and turning; scans can be private) | |
 | `AIRSCAP_IX1500_AUTOROTATE` | `false` | iX1500: turn pages whose text is upside down (180° only; a side without enough text follows the other side of the sheet) | |
 | `AIRSCAP_IX1500_ROTATE` | `0` | iX1500: `180` turns pages around | |
 

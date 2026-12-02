@@ -138,3 +138,43 @@ func TestProcessSheetAutoRotate(t *testing.T) {
 		t.Error("back side did not follow the front")
 	}
 }
+
+// A form: text plus many symmetric marks (boxes, dots) that add as much ink
+// above as below their middle. Votes per line must still decide.
+func TestDetectUpsideDownForm(t *testing.T) {
+	page := textPage(4, color.Gray{20}, color.Gray{250})
+	box := func(x0, y0, x1, y1 int) {
+		for x := x0; x < x1; x++ {
+			page.SetGray(x, y0, color.Gray{20})
+			page.SetGray(x, y1-1, color.Gray{20})
+		}
+		for y := y0; y < y1; y++ {
+			page.SetGray(x0, y, color.Gray{20})
+			page.SetGray(x1-1, y, color.Gray{20})
+		}
+	}
+	// Overwrite the right third with columns of input boxes and dots.
+	for y := 140; y < 1600; y += 26 {
+		for x := 840; x < 1200; x++ {
+			for dy := -16; dy < 8; dy++ {
+				page.SetGray(x, y+dy, color.Gray{250})
+			}
+		}
+		box(850, y-14, 1000, y+6)
+		for cx := 1040; cx < 1200; cx += 40 {
+			for dy := -6; dy <= 6; dy++ {
+				for dx := -6; dx <= 6; dx++ {
+					if dx*dx+dy*dy <= 36 {
+						page.SetGray(cx+dx, y-4+dy, color.Gray{20})
+					}
+				}
+			}
+		}
+	}
+	if o := DetectUpsideDown(turned(page), 150); !o.Decided || !o.Flip {
+		t.Errorf("form upside down: %+v", o)
+	}
+	if o := DetectUpsideDown(page, 150); !o.Decided || o.Flip {
+		t.Errorf("form upright: %+v", o)
+	}
+}

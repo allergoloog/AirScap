@@ -79,7 +79,7 @@ func ProcessSheet(sides [][]byte, o PageOptions) []ProcessedPage {
 		imgs[i] = img
 		if o.AutoRotate {
 			orient[i] = DetectUpsideDown(img, o.DPI)
-			slog.Debug("iX1500 orientation", "side", i, "ratio", math.Round(orient[i].Ratio*100)/100,
+			slog.Debug("iX1500 orientation", "side", i, "ratio", math.Round(orient[i].Ratio*100)/100, "votes", orient[i].Votes,
 				"lines", orient[i].Lines, "decided", orient[i].Decided, "upside_down", orient[i].Flip)
 		}
 	}
@@ -147,7 +147,9 @@ func preparePage(b []byte, o PageOptions) (image.Image, error) {
 	}
 	img := src
 	if o.Crop {
-		if box, ok := PaperBox(src); ok {
+		box, ok := PaperBox(src)
+		slog.Debug("iX1500 crop", "found", ok, "box", box, "scan", src.Bounds())
+		if ok {
 			if s, ok := src.(interface {
 				SubImage(image.Rectangle) image.Image
 			}); ok {
