@@ -25,6 +25,10 @@ var (
 	// IX1500AutoRotate turns pages whose text is upside down (180° only).
 	// Off by default; set from AIRSCAP_IX1500_AUTOROTATE.
 	IX1500AutoRotate = false
+	// IX1500RawDir, when set, keeps each page as the scanner sent it there
+	// (for tuning cropping and turning). Off by default: scans can be
+	// private. Set from AIRSCAP_IX1500_RAW_DIR.
+	IX1500RawDir = ""
 	// IX1500Crop crops pages to the paper (the scanner sends the whole scan area).
 	IX1500Crop = true
 	// IX1500Deskew straightens pages that went in crooked (before cropping).
@@ -171,6 +175,7 @@ func (s *Scanner) scanSSNR(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.
 		for i, img := range sides {
 			if len(img) > 0 {
 				sides[i] = ssnr.FixJPEGHeight(img, int(sh.Info.Height))
+				keepRaw(sides[i], sheet, i)
 			}
 		}
 		// Both sides at once: with auto-rotation an unclear side follows the
@@ -226,4 +231,21 @@ func (s *Scanner) adfStatusSSNR() (*vens.ADFStatus, error) {
 		return nil, errors.New("no status from the iX1500 yet")
 	}
 	return &vens.ADFStatus{HasPaper: !ssnr.FeederEmpty(c2)}, nil
+}
+
+// keepRaw saves a page as delivered by the scanner in IX1500RawDir.
+func keepRaw(b []byte, sheet, side int) {
+	if IX1500RawDir == "" {
+		return
+	}
+	if err := os.MkdirAll(IX1500RawDir, 0o700); err != nil {
+		slog.Warn("could not create raw page folder", "dir", IX1500RawDir, "err", err)
+		return
+	}
+	name := fmt.Sprintf("%s-sheet%02d-%s.jpg", time.Now().Format("20060102-150405"), sheet+1, [2]string{"front", "back"}[side])
+	if err := os.WriteFile(filepath.Join(IX1500RawDir, name), b, 0o600); err != nil {
+		slog.Warn("could not keep raw page", "err", err)
+		return
+	}
+	slog.Info("raw page kept", "file", name)
 }

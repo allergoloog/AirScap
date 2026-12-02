@@ -584,7 +584,7 @@ Eigen identiteit, lege gebruikerslijst, gebruikers-ID van de profielen overgenom
 
 **Gezien:** een scan van twee kanten (folder, voorkant tekst, achterkant omslag met foto en witte tekst op blauw) kwam helemaal op zijn kop binnen. In het profiel dat AirScap naar de scanner stuurt zit geen veld voor draaien of oriëntatie; automatisch draaien in ScanSnap Home gebeurt dus waarschijnlijk op de pc (niet bevestigd).
 
-**Aanpak (`internal/ssnr/orient.go`):** in Latijns schrift steken meer letters boven de x-hoogte uit (b, d, h, l, hoofdletters) dan onder de basislijn (g, p, y). Per tekstregel wordt de inkt boven en onder de dichte middenband opgeteld, op een kopie van 150 dpi, in verticale stroken zodat kolommen en plaatjes geen regels samenvoegen. Donkere tekst op licht en lichte tekst op donker tellen allebei. Verhouding boven/onder ≥ 1,5: rechtop; ≤ 1/1,5: op zijn kop; anders, of minder dan 10 regels: onbeslist. Een onbesliste kant volgt de andere kant van hetzelfde vel (een vel dat op zijn kop ingaat, heeft beide kanten op zijn kop); is geen van beide duidelijk, dan beslist `AIRSCAP_IX1500_ROTATE`.
+**Aanpak (`internal/ssnr/orient.go`):** in Latijns schrift steken meer letters boven de x-hoogte uit (b, d, h, l, hoofdletters) dan onder de basislijn (g, p, y). Per tekstregel wordt de inkt boven en onder de dichte middenband opgeteld, op een kopie van 150 dpi, in verticale stroken zodat kolommen en plaatjes geen regels samenvoegen. Donkere tekst op licht en lichte tekst op donker tellen allebei. Elke regel stemt: +1 als (boven − onder)/(boven + onder) > 0,2, −1 als < −0,2. Beslist bij een netto-uitslag van minstens 6 stemmen én minstens 25 % van de gemeten regels; anders onbeslist. (De eerste versie telde alle inkt bij elkaar op, met drempel 1,5; zie §11.15 waarom dat is vervangen.) Een onbesliste kant volgt de andere kant van hetzelfde vel (een vel dat op zijn kop ingaat, heeft beide kanten op zijn kop); is geen van beide duidelijk, dan beslist `AIRSCAP_IX1500_ROTATE`.
 
 **Gemeten op de twee pagina's** (al bijgesneden):
 
@@ -594,3 +594,18 @@ Eigen identiteit, lege gebruikerslijst, gebruikers-ID van de profielen overgenom
 | Omslag, foto | 0,75 (35 regels) → onbeslist | 1,51 |
 
 De omslag volgt de voorkant en komt dus ook rechtop. **Onzeker:** getest op één vel echt papier en synthetische pagina's. Alleen 180°, niet 90°/270°. Niet-Latijns schrift en pagina's zonder tekst blijven onbeslist. Standaard uit: `AIRSCAP_IX1500_AUTOROTATE=true`.
+
+### 11.15 Eerste praktijkproef draaien en bijsnijden (2 december 2026)
+
+Twee scans van de gebruiker (A4, dubbelzijdig, 600 dpi). Alleen de verwerkte PDF's waren beschikbaar, niet de ruwe pagina's.
+
+**Draaien.** Een ingevuld formulier (BENU-gezondheidscheck: balken met witte tekst, invulvakjes, een zwarte kolom met witte rondjes) lag op zijn kop. De opgetelde verhouding was 0,86: onbeslist, dus niet gedraaid. Symmetrische vormen (vakjes, rondjes) trekken het totaal naar 1. Per regel stemmen werkt wel: −53 bij 117 regels (na 180°: +53). Opnieuw gemeten met stemmen:
+
+| Pagina | Stemmen / regels | Uitslag |
+|---|---|---|
+| BENU-formulier, op zijn kop | −53 / 117 | op zijn kop ✓ |
+| Folder voorkant, op zijn kop (§11.14) | −35 / 66 | op zijn kop ✓ |
+| Folder omslag | −7 / 35 | onbeslist, volgt voorkant ✓ |
+| a.s.r.-formulier, rechtop (half bijgesneden) | +6 / 17 | rechtop ✓ |
+
+**Bijsnijden ging fout** bij beide vellen: van het a.s.r.-formulier bleef alleen de rechterhelft over (2044 × 3104 px), de achterkant kwam breder dan A4 en te laag binnen (5076 × 3668), en de bijna lege achterkant van het BENU-formulier (doorschijnende inkt) werd als liggend stuk van 4240 × 3240 afgeleverd en niet als leeg weggelaten. Oorzaak **onbekend**: zonder de ruwe pagina's niet na te gaan. Daarom nu `AIRSCAP_IX1500_RAW_DIR` (ruwe pagina's bewaren) en een debugregel "iX1500 crop" met het gevonden kader.

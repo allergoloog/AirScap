@@ -89,6 +89,7 @@ func main() {
 	scanner.IX1500Crop = envStr("AIRSCAP_IX1500_CROP", "true") != "false"
 	scanner.IX1500Deskew = envStr("AIRSCAP_IX1500_DESKEW", "true") != "false"
 	scanner.IX1500AutoRotate = envStr("AIRSCAP_IX1500_AUTOROTATE", "false") == "true"
+	scanner.IX1500RawDir = os.Getenv("AIRSCAP_IX1500_RAW_DIR")
 	scanner.IX1500Claim = envStr("AIRSCAP_IX1500_CLAIM", "false") == "true"
 	scanner.IX1500BackupDir = dataDir
 	if id, borrowed, err := ssnrIdentity(scannerIP, dataDir); err != nil {
