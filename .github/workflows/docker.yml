@@ -2,7 +2,8 @@ name: Docker image
 
 on:
   push:
-    branches: [master]
+    # ix1500-* branches publish a test image tagged with the branch name.
+    branches: [master, "ix1500-*"]
     tags: ["v*"]
   pull_request:
     branches: [master]
