@@ -52,7 +52,76 @@ func InkFraction(img image.Image, dpi int) float64 {
 	for v := 0; v < limit; v++ {
 		ink += hist[v]
 	}
-	return float64(ink) / float64(n)
+	f := float64(ink) / float64(n)
+	// Close to the threshold, check whether the ink is only fold lines.
+	if f >= BlankInkFraction && f < 10*BlankInkFraction {
+		f -= float64(foldLineInk(img, r, limit, dpi)) / float64(n)
+	}
+	return f
+}
+
+// foldLineInk counts the sampled ink pixels in r that belong to fold or
+// crease lines: on a folded letter's blank back, a crease showed as a
+// slanted grey line of 1–3 pixels in pieces across the page (seen live:
+// pixels 153–189 on paper 253, printed ink is mostly far darker), enough to
+// make the side count as printed. Ink points within a few pixels of each
+// other form a group; a group is a crease piece when it is long (at least
+// a fifth of an inch), straight and thin (8 times longer than wide, at
+// most 3 sampled pixels thick on average) and grey on average (lighter than
+// paper − 128). Text and handwriting are neither that thin and straight
+// nor, mostly, that light.
+func foldLineInk(img image.Image, r image.Rectangle, limit, dpi int) int {
+	at := luma(img)
+	paper := limit + inkDelta
+	type pt struct{ x, y int }
+	var pts []pt
+	var val []int
+	idx := map[pt]int{}
+	for y := r.Min.Y; y < r.Max.Y; y += 2 {
+		for x := r.Min.X; x < r.Max.X; x += 2 {
+			if v := int(at(x, y)); v < limit {
+				p := pt{(x - r.Min.X) / 2, (y - r.Min.Y) / 2}
+				idx[p] = len(pts)
+				pts = append(pts, p)
+				val = append(val, v)
+			}
+		}
+	}
+	const reach = 3 // sampled pixels
+	minLong := max(4, dpi/10)
+	seen := make([]bool, len(pts))
+	line := 0
+	for i := range pts {
+		if seen[i] {
+			continue
+		}
+		seen[i] = true
+		group := []int{i}
+		sum := 0
+		minX, maxX, minY, maxY := pts[i].x, pts[i].x, pts[i].y, pts[i].y
+		for k := 0; k < len(group); k++ {
+			p := pts[group[k]]
+			sum += val[group[k]]
+			for dy := -reach; dy <= reach; dy++ {
+				for dx := -reach; dx <= reach; dx++ {
+					if j, ok := idx[pt{p.x + dx, p.y + dy}]; ok && !seen[j] {
+						seen[j] = true
+						group = append(group, j)
+						q := pts[j]
+						minX, maxX = min(minX, q.x), max(maxX, q.x)
+						minY, maxY = min(minY, q.y), max(maxY, q.y)
+					}
+				}
+			}
+		}
+		lx, ly := maxX-minX+1, maxY-minY+1
+		long, short := max(lx, ly), min(lx, ly)
+		grey := sum/len(group) > paper-128
+		if long >= minLong && long >= 8*short && len(group) <= 3*long && grey {
+			line += len(group)
+		}
+	}
+	return line
 }
 
 // IsBlankJPEG reports whether a side is blank, with the measured fraction.
