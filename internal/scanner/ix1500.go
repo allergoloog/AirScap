@@ -192,11 +192,14 @@ func (s *Scanner) scanSSNR(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.
 				slog.Warn("could not process page, keeping it as delivered", "err", pp.Err)
 				out, w, h = img, 0, 0
 			}
-			if side == 1 && cfg.BlankPageRemoval {
+			// Both sides: a sheet fed the wrong way round has its blank side
+			// in front (seen live), and ScanSnap Home drops blank pages on
+			// either side too.
+			if cfg.BlankPageRemoval {
 				blank, ink := ssnr.IsBlankJPEG(out, st.DPI)
-				slog.Debug("iX1500 reverse side", "sheet", sheet, "ink_fraction", ink, "blank", blank)
+				slog.Debug("iX1500 blank check", "sheet", sheet, "side", side, "ink_fraction", ink, "blank", blank)
 				if blank {
-					slog.Info("dropping blank reverse side", "sheet", sheet, "ink_fraction", ink)
+					slog.Info("dropping blank page", "sheet", sheet, "side", side, "ink_fraction", ink)
 					continue
 				}
 			}
