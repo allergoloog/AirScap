@@ -118,7 +118,7 @@ func FindScanner(ctx context.Context, opts DiscoveryOptions) (*DeviceInfo, error
 
 		// Skip short heartbeat ACKs
 		if n < 132 {
-			slog.Debug("skipping short packet (heartbeat ACK?)", "bytes", n)
+			slog.Debug("skipping short packet (heartbeat ACK?)", "bytes", n, "hex", fmt.Sprintf("%x", buf[:n]))
 			continue
 		}
 

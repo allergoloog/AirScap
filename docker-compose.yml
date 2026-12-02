@@ -23,6 +23,22 @@ services:
       AIRSCAP_LISTEN_PORT: ${LISTEN_PORT:-8080}
       AIRSCAP_LOG_LEVEL: ${LOG_LEVEL:-info}
       AIRSCAP_DATA_DIR: /data
+      # iX1500 (experimental). Recommended: AirScap adds itself as a user
+      # "AirScap" on the scanner (this writes to the scanner; a copy of the
+      # user list is saved in /data first). Then select "AirScap" on the
+      # touch panel.
+      AIRSCAP_IX1500_CLAIM: ${IX1500_CLAIM:-false}
+      AIRSCAP_IX1500_NAME: ${IX1500_NAME:-AirScap}
+      # Alternative: use an existing scanner user, such as the ScanSnap Home
+      # user (registry HKCU\Software\PFU\ScanSnap Home, values
+      # SingleModeID and UserID). Leave empty to use AirScap's own user.
+      AIRSCAP_HOST_ID: ${HOST_ID:-}
+      AIRSCAP_USER_ID: ${USER_ID:-}
+      # iX1500 pages: "180" turns them around, "false" disables cropping.
+      AIRSCAP_IX1500_ROTATE: ${IX1500_ROTATE:-0}
+      AIRSCAP_IX1500_CROP: ${IX1500_CROP:-true}
+      # Straighten pages that went in crooked ("false" disables).
+      AIRSCAP_IX1500_DESKEW: ${IX1500_DESKEW:-true}
       TZ: ${TZ:-Europe/Amsterdam}
     volumes:
       # Settings made in the web UI are kept here.

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mzyy94/airscap/internal/config"
 	"github.com/mzyy94/airscap/internal/vens"
 )
 
@@ -84,5 +85,24 @@ func TestBuildOutputsImages(t *testing.T) {
 	}
 	if !strings.HasSuffix(files[0].Name, ".tiff") {
 		t.Fatalf("B&W page should be TIFF: %s", files[0].Name)
+	}
+}
+
+func TestDeliverPages(t *testing.T) {
+	pages := []vens.Page{{JPEG: []byte{0xff, 0xd8, 0xff, 1}}, {JPEG: []byte{0xff, 0xd8, 0xff, 2}}}
+	dir := t.TempDir()
+	s := config.Settings{SaveType: "local", SavePath: dir, Format: "image/jpeg"}
+	if err := DeliverPages(pages, vens.ScanConfig{}, s, nil); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 2 {
+		t.Fatalf("files = %v, want 2", entries)
+	}
+
+	for _, s := range []config.Settings{{SaveType: "none"}, {SaveType: "paperless"}, {SaveType: "local"}} {
+		if err := DeliverPages(pages, vens.ScanConfig{}, s, nil); !errors.Is(err, ErrNoDestination) {
+			t.Errorf("%+v: err = %v, want ErrNoDestination", s, err)
+		}
 	}
 }

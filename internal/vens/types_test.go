@@ -80,6 +80,7 @@ func TestQualityDPI(t *testing.T) {
 		QualityNormal:    150,
 		QualityFine:      200,
 		QualitySuperFine: 300,
+		QualityExcellent: 600,
 	}
 	for q, wantDPI := range expected {
 		if gotDPI, ok := QualityDPI[q]; !ok {

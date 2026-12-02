@@ -70,7 +70,7 @@ Verzoek (32 bytes): `00000020 73734e52 00000013 00000000` + 16 nullen (token 0).
 
 Antwoord (112 bytes): `00000070 73734e52 00000000 ...`, serienummer vanaf offset 16 (NUL-opgevuld), op offset 80 de byte `0x08` (betekenis onbekend; misschien een vlag zoals "profielmodus" of "functieniveau").
 
-### 4c. Besturingspoort 53219: aanmelden, opdracht `0x41`, subopdracht `0x0210`
+### 4c. Besturingspoort 53219: aanmelden, opdracht `0x41`, subopdracht `0x1002`
 
 Verzoek, in twee TCP-segmenten:
 
@@ -82,7 +82,7 @@ Kop (36 bytes):
 ```
 Gegevens (150 bytes): een subkop van 16 bytes en daarna JSON (134 bytes):
 ```
-02 10 00 00  00 00 00 00  00 00 00 00  96 00 00 00     subopdracht 0x0210(?), lengte 150 LE
+02 10 00 00  00 00 00 00  00 00 00 00  96 00 00 00     subopdracht 0x1002 (LE), lengte 150 LE
 {"version":1,"function_level":2,"current_user_id":"<32 hex>","host_address":"<IP client>","host_port":55265}
 ```
 - `current_user_id` is een vaste ID per computer/gebruiker in ScanSnap Home (32 hex-tekens, zonder streepjes).
@@ -93,7 +93,7 @@ Antwoord (36 bytes):
 ```
 00000024 73734e52 00000000 00000000   lengte 36, ssNR, status 0
 00000000 00000010                     ?, lengte van wat volgt: 16
-02 10 00 00  00..00 (12 bytes)        subkop: echo van 0x0210
+02 10 00 00  00..00 (12 bytes)        subkop: echo van 0x1002
 ```
 
 ### 4d. Besturingspoort 53219: profielen ophalen, `0x41` / subopdracht `0x0001`
@@ -282,3 +282,300 @@ Afgeleide volgorde bij het aantikken van een profiel: de scanner stuurt 0x23/0x3
 2. **Proef B, alleen `RESERVE` aangepast:** versie `0x0100`, host-ID = dat van de VM-gebruiker (uit proef A, of uit het register `SingleModeID` in de VM), modus 0. ScanSnap Home moet dan uit staan. Geeft de scanner status 0, dan is het koppelprobleem opgelost.
 3. **Proef C, schrijven (alleen met toestemming):** een eigen host-ID maken en met `0x100c` een gebruiker "AirScap" op het scherm zetten, plus `0x1002` met eigen IP en poort. Daarna een eigen profiel (`0x1001`).
 4. Daarna de scan zelf: welke datapoortopdrachten na een geslaagde reservering, en hoe de profielinstellingen in de scaninstellingen (`D4`) terechtkomen.
+
+### 8.7 Resultaat proef B (30 november 2026)
+
+`RESERVE` met versie `0x0100`, modus 0 en het host-ID van de ScanSnap Home-gebruiker in de VM, verstuurd vanaf de NAS met ScanSnap Home uit. Overige velden als voorheen: willekeurig token, wachtwoord-identity, tijdzone `0xFFFF8170`.
+
+Antwoord: `00000014 73734e52 fffffff9 01000000 00000000`, status **-7** (eerst -5). Op offset 12 staat nu `0x0100`, mogelijk de interface-versie van de scanner. De versiecontrole lijkt dus te slagen; de scanner weigert nu om een andere reden.
+
+ScanSnap Home kent alleen deze statussen bij `RESERVE`: 0 = goed, 1 en -4 = al gereserveerd, -1 = parameterfout, -2 = wachtwoord aan/uit klopt niet, -3 = wachtwoord fout. -5 en -7 krijgen geen eigen tekst.
+
+Kandidaten voor -7, het eerst te testen bovenaan:
+1. Token: ScanSnap Home gebruikt MAC-adres + `0000`, AirScap willekeurige bytes. Proef B2 test dit (`AIRSCAP_TOKEN=mac`), en verandert verder niets.
+2. Het host-ID is in de scanner gekoppeld aan het IP-adres van de VM (`host_address` uit `0x1002`); de NAS heeft een ander adres. Testen vraagt een schrijfopdracht (`0x1002` of `0x100c`) en dus toestemming.
+3. Reserveringsmodus 0 past niet (2–5 proberen, één per keer).
+4. Tijdzonewaarde op offset 116 (ScanSnap Home vult de werkelijke tijdzoneafwijking in; `0xFFFF8170` is die van Japan). Onwaarschijnlijk, de iX500 accepteert het.
+
+
+**Aanvulling 30 november, later op de avond:**
+- Na enkele minuten `RESERVE`-pogingen (elke 5 s, steeds -7) antwoordt de iX1500 niet meer op zoekverzoeken (UDP 52217). Het scherm blijft aan, met wifi verbonden. Pas na uit- en aanzetten antwoordt hij weer. AirScap probeert bij een ssNR-scanner daarom na een weigering niet meer automatisch opnieuw.
+- Proef B2 (token = MAC) is nog niet echt getest: tijdens die poging hing de scanner al.
+- Een `RESERVE` met `VENS`-magic en versie `0x0004` (eerste poging van een vers gestart proces) wordt door de iX1500 niet beantwoord: hij sluit de verbinding (EOF). Eerder, met `ssNR` en `0x0004`, kwam -5.
+- **Proef B2** (`RESERVE` met `ssNR`, versie `0x0100`, modus 0, host-ID, token = MAC van de NAS + `0000`, één poging na uit/aan): weer status **-7**. Het token is dus niet de oorzaak.
+- Volgende stap: de echte `RESERVE` van ScanSnap Home opnemen bij een scan via het aanraakscherm (alleen meekijken), en die veld voor veld vergelijken met die van AirScap.
+
+## 9. Overdracht (30 november 2026, eind van de avond)
+
+Voor wie hier verder gaat (Claude Code of een mens). Dit is de stand na een avond proeven tegen de echte scanner.
+
+### 9.1 Wat werkt
+
+- Zoeken (UDP 52217 → 55264): de iX1500 antwoordt met een `ssNR`-pakket van 144 bytes; `ParseDeviceInfo` leest het (PR #4, gemerged).
+- Welkomstpakket op 53219: `ssNR`; AirScap schakelt daarna over op `ssNR` voor uitgaande pakketten (PR #5, gemerged).
+
+### 9.2 Wat er op branch `ix1500-reserve-hostid` (PR #7) bij is gekomen
+
+Alleen actief als de scanner `ssNR` spreekt; de iX500 (`VENS`) krijgt hetzelfde als vroeger (tests).
+
+| Wat | Hoe |
+|---|---|
+| `RESERVE` met versie `0x0100`, modus 0, host-ID op offset 108 | `internal/vens/reserve_ssnr.go`, `packets.go` |
+| host-ID instellen | `AIRSCAP_HOST_ID` (16 hex, vorm van `SingleModeID` uit het register) |
+| modus overschrijven | `AIRSCAP_RESERVE_MODE` (standaard 0) |
+| token = MAC van de NAS + `0000` | `AIRSCAP_TOKEN=mac` (`scanner.TokenFromMAC`, `vens.LocalMAC`) |
+| `RESERVE` pas bouwen na het welkomstpakket | `ControlSession.sendRecvBuild`; voorheen ging de eerste poging na opstarten als `VENS`/`0x0004` de deur uit |
+| na mislukte `RESERVE` bij ssNR niet meer automatisch opnieuw | `Scanner.blockRetryIfSSNR` |
+| `RESERVE`-verzoek (zonder identity) en antwoord als hex in debuglog | `session.go` |
+| testimage per `ix1500-*`-branch | `.github/workflows/docker.yml` |
+
+Het host-ID van de VM-gebruiker staat in `HKCU\Software\PFU\ScanSnap Home`, waarde `SingleModeID`. De gebruiker heeft het; het hoort niet in de repo. Zonder `AIRSCAP_PASSWORD` zoekt AirScap bij het opstarten eerst het serienummer op; de gebruiker heeft het wachtwoord (laatste 4 tekens van het serienummer) daarom in de stack gezet.
+
+### 9.3 Proeven en resultaten
+
+| Proef | `RESERVE` | Antwoord |
+|---|---|---|
+| uitgangssituatie | `ssNR`, versie `0x0004`, modus 1, host-ID 0 | -5 |
+| eerste poging na opstarten (oude bug) | `VENS`, versie `0x0004` | verbinding dicht (EOF) |
+| B | `ssNR`, `0x0100`, modus 0, host-ID VM, willekeurig token | **-7** |
+| B2 | als B, token = MAC NAS + `0000` | **-7** |
+
+Antwoord bij -7: `00000014 73734e52 fffffff9 01000000 00000000`. Na enkele minuten pogingen elke 5 s hing de scanner (zie §8.7).
+
+### 9.4 Volgende stap: de echte `RESERVE` van ScanSnap Home opnemen
+
+ScanSnap Home stuurt `RESERVE` niet bij het opstarten (§4), maar pas bij een scan. Opname (alleen meekijken, niets schrijven):
+
+1. AirScap-stack stoppen; ScanSnap Home in de VM starten.
+2. Op de NAS: `sudo tcpdump -ni any -X -s 0 'host 192.168.2.153 and (tcp port 53219 or udp port 55265 or udp port 53220)' | tee /tmp/ix1500-scan.txt`
+3. Op het aanraakscherm een profiel aantikken, één vel scannen, Ctrl+C.
+
+Daarin zoeken:
+- het pakket met opdracht `0x11` van `.181` naar `.153`: vergelijk elk veld met dat van AirScap (§8.3). Let vooral op offset 34 (appwaarde), 36 (modus), 40 (wachtwoordvlag), 52–99 (identity), 116 (tijdzone), 120 (vlag + 256 bytes vanaf 128);
+- wat ScanSnap Home vlak vóór `RESERVE` stuurt (bijvoorbeeld `0x41`-opdrachten of `GET_DEV_INFO`);
+- de UDP-melding na het aantikken (0x23/0x30 op 53220, of iets op 55265): dat is proef A.
+
+Daarna `RESERVE` van AirScap één veld per proef gelijkmaken, telkens één poging na uit/aan van de scanner.
+
+### 9.5 Kandidaten voor -7 die nog open staan
+
+1. Een veld dat afwijkt van ScanSnap Home: modus, wachtwoordvlag/identity (de scanner kan een wachtwoord uit hebben staan), tijdzone, of het blok vanaf offset 120.
+2. Het host-ID is in de scanner gekoppeld aan het IP-adres van de VM (`host_address` uit `0x1002`). Testen vraagt een schrijfopdracht (`0x41`/`0x1002`, of `0x100c` voor een eigen gebruiker "AirScap") en dus **uitdrukkelijke toestemming van de gebruiker**.
+3. Er moet vóór `RESERVE` iets anders gebeuren (een `0x41`-opdracht of een paneelmelding).
+
+### 9.6 Extra feiten uit ScanSnap Home (aanvulling op §8.3)
+
+- Identity: elk teken van het wachtwoord wordt 3 cijfers (max. 16 tekens, max. 48 bytes); AirScap doet dat al zo. Offset 40 = 1 alleen als er een wachtwoord is ingesteld; anders 0 en geen identity.
+- Offset 34 is bij ScanSnap Home de instelling "KeepAliveInterval" uit zijn ini-bestand (niet 0). AirScap stuurt 5; de standaardwaarde van ScanSnap Home is niet vastgesteld.
+- Offset 116: bij versie ≥ 4 de tijdzoneafwijking van de computer (Windows "bias", byte-omgekeerd). `0xFFFF8170` (-32400) komt van upstream en is de waarde voor Japan. Voor Nederland zou het iets anders zijn.
+- Offset 0: 384 bij versie ≥ `0x0100`, anders 128.
+- Het host-ID gaat als 8 bytes in de volgorde van de hex-tekst (`%02X` × 8).
+- `RESERVE`-statussen die ScanSnap Home kent: 0 goed, 1 en -4 al gereserveerd, -1 parameterfout, -2 wachtwoord aan/uit klopt niet, -3 wachtwoord fout. -5 en -7 heeft hij geen tekst voor.
+
+### 9.7 Ontleden van ScanSnap Home opnieuw doen
+
+De ontlede bestanden staan niet in de repo (alleen protocolkennis, geen code van PFU). Nodig: de installatiemap van ScanSnap Home (de gebruiker heeft die als zip). Relevante bestanden: `PfuSsNetIF.dll` (pakketten, met namen in de exporttabel, o.a. `ReserveScanner`, `ExecProfileInfoCmd`), `SshCtlNet.dll`, `PfuSsMon.exe` (monitor, paneelmeldingen), `Pfu.ScanSnap.ConfigControl.dll` en `PfuSshProfile.dll` (.NET; host-ID). Gebruikt: Ghidra 11 headless voor de native bestanden, een IL-disassembler (bijv. Python `dnfile`) voor .NET.
+
+## 10. Externe bron: ScanSnack (gevonden 30 november 2026)
+
+Er is een open-sourceproject dat de iX1500 via wifi al werkend heeft: **ScanSnack** (`github.com/elte0/scansnack`, Python, MIT-licentie, versie 0.6.2 van 19 november 2026). Het bevat een AirScan-bridge, een desktopapp en een protocolbeschrijving (`docs/protocol-ix1500.md`), gebaseerd op opnames van ScanSnap Home en live-proeven. Het bevestigt veel van §8 en verklaart -7. Hieronder in eigen woorden wat voor AirScap telt; offsets zijn omgerekend naar het volledige pakket (kop van 32 bytes + inhoud).
+
+**Status -7 (`fffffff9`) bij `RESERVE` met modus 0 betekent: dit host-ID is niet de gebruiker die op het aanraakscherm geselecteerd is.** De scanner vergelijkt het host-ID met de geselecteerde gebruiker (te zien in de C2-status, bytes 32–39). -4 (`fffffffc`) betekent: de scanner staat nog in de koppelstand. Op het moment van proef B en B2 stond er geen gebruiker geselecteerd (scherm "Start de software op het apparaat…").
+
+`RESERVE` zoals ScanSnap Home het stuurt (volgens ScanSnack, byte voor byte gelijk aan hun opname):
+
+| Offset | ScanSnap Home | AirScap testversie |
+|---|---|---|
+| 32 | `01 00` (versie) | gelijk |
+| 34 | `1e` (30, keep-alive-interval) | `05` |
+| 36 | 0 = verbinden, 5 = koppelen | 0 |
+| 40 | 0 (geen wachtwoord, geen identity) | 1 + identity |
+| 44 / 50 | IP / poort | gelijk |
+| 100 | datum en tijd (lokaal) | gelijk |
+| 108 | host-ID | gelijk |
+| 116 | tijdzone in seconden (−UTC-afwijking) | `0xFFFF8170` (Japan) |
+
+Volgorde bij opstarten van ScanSnap Home: datapoort 53218 openen (INQUIRY, VPD f0, `E7`, daarna C2-status elke 250 ms) → op 53219 `0x13` → `0x41` "gebruikers en profielen lezen" → `0x41` "host aanmelden" (JSON met `host_address` enz.) → `RESERVE` modus 0 → nieuwe datapoortverbinding met alleen C2-polling. Daarna een UDP-heartbeat (`ssNR`, volgnummer 1, vlag `0x1000`) en elke ~10 s opnieuw "host aanmelden".
+
+Scannen: `0x41` "profielen lezen" → `0x41` "profiel kiezen" (`{"version":1,"prof_id":…}`) → op 53218 `D5 … D6`. Zonder "profiel kiezen" weigert de scanner `D5`.
+
+Scanknop op het scherm: UDP-pakket van 48 bytes naar de `host_port` van de geselecteerde host (bij ons 55265), drie keer.
+
+Zoeken: zolang een host een sessie heeft, antwoordt de scanner op geen enkel zoekverzoek, en na het sluiten blijft hij nog 15 tot 90 s stil. **Dat verklaart waarschijnlijk het "vastlopen" van §8.7**: een half opgezette sessie van AirScap, of de opeenvolgende pogingen, hielden hem bezet.
+
+Notatie: ScanSnack schrijft de `0x41`-subopdracht als 16-bit big-endian (`0x0100`, `0x0210`, `0x0610`, `0x0110`); in §4 en §8.4 staat dezelfde bytevolgorde als 32-bit little-endian (`0x0001`, `0x1002`, …). Het zijn dezelfde bytes.
+
+Een eigen gebruiker aanmaken ("claim") gaat bij ScanSnack zo: koppelstand (`RESERVE` modus 5) → `0x41` "gebruikers/profielen schrijven" met de volledige lijst plus een eigen gebruiker en profiel → "host aanmelden" → koppelstand afsluiten (`0x30` → `0x12` → `RESERVE` modus 0). Daarna de nieuwe gebruiker op het scherm selecteren. Dit is een **schrijfactie op de scanner**; mislukt hij halverwege, dan blijft de scanner in de koppelstand hangen tot hij uit en aan gaat.
+
+### 10.1 Bijgestelde volgende stap
+
+1. **Proef C1 (geen schrijfactie):** ScanSnap Home in de VM starten, op het aanraakscherm de gebruiker van de VM selecteren, ScanSnap Home volledig afsluiten, 2 minuten wachten, dan AirScap starten met het host-ID van de VM. Verwachting: status 0 in plaats van -7.
+2. Daarna de velden gelijkmaken met ScanSnap Home (keep-alive `0x1e`, geen wachtwoord, echte tijdzone) en de opstartvolgorde van hierboven nabouwen.
+3. Scannen via "profiel kiezen" + `D5…D6`.
+4. Op termijn een eigen gebruiker "AirScap" (claim), alleen met uitdrukkelijke toestemming van de gebruiker.
+
+ScanSnack is MIT-gelicentieerd. Overnemen van ideeën en structuur mag; bij het overnemen van code de licentie- en auteursvermelding meenemen.
+
+## 11. Plan: de iX1500-aanpak van ScanSnack naar Go overzetten
+
+ScanSnack scant aantoonbaar met een iX1500 (live getest, golden tests op geanonimiseerde opnames). In plaats van ScanSnap Home verder te ontleden, nemen we hun werkende volgorde over. Zowel ScanSnack als AirScap zijn MIT; ideeën, volgorde en testvectoren mogen we overnemen, met naamsvermelding (in `README.md` en bovenaan de nieuwe Go-bestanden). Hun code staat in `src/scansnap/adapters/ix1500/` (wire, control, scsi, device, scanner, button, discovery, identity).
+
+### 11.1 Opbouw in AirScap
+
+Nieuw pakket `internal/ssnr/` (los van `internal/vens/`, zodat de iX500 ongemoeid blijft):
+
+| Bestand | Inhoud | Bij ScanSnack |
+|---|---|---|
+| `wire.go` | clientkop 32 B (lengte, `ssNR`, opdracht, 0, MAC 6 B, 0, extra 4 B, 0), serverkop 16 B, frame lezen | `wire.py` |
+| `control.go` | één TCP-verbinding per opdracht: `0x13`, `0x30`, `0x12`, `0x11` (inhoud 352 B), `0x41` JSON (`0x0100` lezen, `0x0110` schrijven, `0x0210` aanmelden, `0x0610` profiel kiezen) | `control.py` |
+| `scsi.go` | blijvende verbinding op 53218: SCSI-kader (CDB-lengte, in-lengte, **uit-lengte**, CDB 16 B, data), INQUIRY, VPD f0, `E7`, C2-polling elke 250 ms, REQUEST SENSE | `scsi.py` |
+| `session.go` | opstartvolgorde als ScanSnap Home: kanaal A (INQUIRY, VPD f0, E7, C2) → `0x13` → `0x0100` → `0x0210` → `0x11` modus 0 → kanaal A dicht, kanaal B (alleen C2) → UDP-heartbeat (`ssNR`, seq 1, vlag `0x1000`, elke 0,5 s) → elke 10 s `0x0210` | `device.py` |
+| `scan.go` | `0x0100` → `0x0610` → C2 stoppen → `D5 D8 E9 D4 03`, per vel `E0` + `28`-leesopdrachten (voor- en achterkant om en om) + beeldinfo → `D6` → C2 hervatten. Beelden zijn JPEG, 180° gedraaid, met achtergrondrand | `scanner.py` |
+| `button.go` | UDP 48 B op `host_port` (55265): `ssNR`, opdracht 1, teller op offset 16; herhalingen met dezelfde teller negeren | `button.py` |
+| `identity.go` | host-ID (8 B), gebruikers-ID (32 hex), MAC, naam; bewaard in `/data/ssnr-identity.json` | `identity.py` |
+| `claim.go` | eigen gebruiker + profiel (schrijfactie, zie 11.3) | `control.claim` |
+
+In `internal/scanner/` een klein interface met twee implementaties: het bestaande VENS-pad en een ssNR-pad. `Scanner` kiest op `DeviceInfo.Format`. Pagina's gaan als `vens.Page` (of een gedeeld type) naar de bestaande PDF/Paperless/FTP-afhandeling; draaien en bijsnijden gebeurt in het ssNR-pad. De knop van het aanraakscherm roept dezelfde `onButtonPress` aan als de iX500-knop.
+
+De experimenten van PR #7 (`AIRSCAP_HOST_ID`, `AIRSCAP_TOKEN`, `AIRSCAP_RESERVE_MODE`, het ssNR-stuk in `MarshalReserveRequest`) zijn daarna overbodig. De twee algemene verbeteringen houden we: `RESERVE` pas bouwen na het welkomstpakket, en niet eindeloos opnieuw proberen.
+
+### 11.2 Tests zonder scanner
+
+- Byte-voor-byte tests voor de `0x11`-inhoud, `0x41`-kaders, SCSI-kaders, E9/D4-blokken en het knoppakket, met de waarden uit ScanSnack's beschrijving.
+- ScanSnack heeft geanonimiseerde opnames als JSON (`tests/fixtures/captures/01_pairing.json` tot `04_…`, zonder beeldgegevens). Die kunnen als testvectoren dienen (MIT, met vermelding); anders eigen fixtures uit onze opnames, geanonimiseerd.
+- Een nepscanner (TCP 53218/53219) die die opnames afspeelt, voor de volgorde van de sessie.
+
+### 11.3 Identiteit: twee wegen
+
+1. **Identiteit van de VM lenen (geen schrijfactie op profielen).** AirScap gebruikt het host-ID en gebruikers-ID van de ScanSnap Home-gebruiker (register, `HKCU\Software\PFU\ScanSnap Home`; naam van de waarde voor het gebruikers-ID nog na te gaan). Die gebruiker en zijn profielen staan al op de scanner. Wel stuurt AirScap bij het verbinden "host aanmelden" (`0x0210`) met het IP van de NAS, zoals ScanSnap Home dat elke 10 s doet. Geschikt als de VM toch verdwijnt. Eerste proef: C1 (§10.1).
+2. **Eigen gebruiker "AirScap" (claim).** Schrijft de gebruikerslijst en een eigen profiel naar de scanner, in de koppelstand. Alleen met **uitdrukkelijke toestemming** van de gebruiker. Altijd de koppelstand afsluiten (`0x30` → `0x12` → `0x11` modus 0), ook na een fout; anders hangt het scherm op "Bezig" tot uit/aan. Gebruikersnaam max. 30 tekens; de lijst niet herschikken. Vooraf de huidige lijst (`0x0100`) bewaren als back-up.
+
+### 11.4 Volgorde van werken
+
+1. `wire`, `control` (alleen lezen: `0x13`, `0x0100`, `0x30`) met tests; proef: gebruikers en profielen uitlezen en loggen (geanonimiseerd).
+2. `scsi` + `session` met de VM-identiteit (weg 1); proef C1: verbinden, C2-status bytes 32–39 = host-ID van de VM, `RESERVE` geeft 0.
+3. `scan` + omzetten naar pagina's; proef: één vel scannen via de web-UI.
+4. `button`; proef: profiel aantikken + Scan op het scherm → PDF in de Paperless-map.
+5. Pas daarna, met toestemming: `claim` (weg 2) en een instelling in de web-UI om de AirScap-gebruiker aan te maken.
+6. Opruimen: experimenten uit PR #7 eruit, documentatie bijwerken, README (iX1500 ondersteund, met vermelding van ScanSnack).
+
+Per proef één poging. Na een mislukte sessie 2 minuten wachten of de scanner uit en aan zetten (zie §10 over de stilte na een sessie).
+
+### 11.5 Stand van de uitvoering (1 december 2026)
+
+Branch `ix1500-ssnr`. Gedaan, nog niet tegen de echte scanner getest:
+
+- `internal/ssnr/`: kaders, besturingskanaal (`0x13`, `0x30`, `0x12`, `RESERVE`, `0x41` met gebruikers lezen, aanmelden, profiel kiezen), scankanaal met C2-polling, sessie zoals ScanSnap Home (twee scankanalen, heartbeat, aanmelden elke 10 s), scanvolgorde `D5…D6`, knoppakket, 180° draaien, identiteit (eigen bestand of bestaande gebruiker). **Geen** `0x0110` (profielen schrijven) en geen claim.
+- Tests: byte-voor-byte tegen ScanSnack's opnames (`RESERVE`-inhoud, aanmelden, E9/D4, CDB's, beeldinfo) en een nepscanner over TCP die verbinden, scannen, lege lader en -7 naspeelt.
+- `internal/scanner`: kiest het ssNR-pad als zoeken `ssNR` meldt; daarna verbindt het zonder opnieuw te zoeken. Scannen via de web-UI en via de knop gaat door de bestaande opslag (map, FTP, Paperless). AirScan/eSCL voor de iX1500 nog niet (geeft een duidelijke fout). Na een geweigerde `RESERVE` geen automatische nieuwe poging.
+- `AIRSCAP_HOST_ID` + `AIRSCAP_USER_ID`: een bestaande scannergebruiker gebruiken (bijv. de ScanSnap Home-gebruiker: registerwaarden `SingleModeID` en `UserID`). Zonder deze twee maakt AirScap een eigen identiteit in `/data/ssnr-identity.json`; die werkt pas na claim (nog niet gebouwd).
+- De `RESERVE`-experimenten van PR #7 (`AIRSCAP_TOKEN`, `AIRSCAP_RESERVE_MODE`, het ssNR-stuk in `vens.MarshalReserveRequest`) zijn verwijderd; de iX500 krijgt weer exact het oude pakket.
+
+Nog open: het eerste beeld na 180° draaien heeft nog de achtergrondrand (bijsnijden niet gebouwd); combinaties anders dan grijs/150, kleur/300, kleur/600 zijn afgeleid; `200 dpi` wordt 300.
+
+### 11.6 Eerste echte scan (1 december 2026)
+
+Met de ScanSnap Home-identiteit (`AIRSCAP_HOST_ID` + `AIRSCAP_USER_ID`), ScanSnap Home uit:
+
+- Eerste poging: E7 gaf CHECK CONDITION en de scanner sloot het scankanaal. Oorzaak: lengtebyte in de E7-CDB op de verkeerde plek (eigen typfout). Na herstel: sessie open, C2-polling en aanmelden elke 10 s stabiel.
+- C2-status tijdens de sessie: bytes 32–39 (geselecteerde gebruiker) = `ffffffffffffffff`, byte 3 = `0x80` (lader leeg), byte 16 = `0xe0`. `RESERVE` werd toch geaccepteerd; `ff…ff` betekent dus mogelijk "geen keuze nodig" (één gebruiker). Onzeker.
+- Scan: `0x0100` (antwoord ~7 kB JSON) → profiel "Scan to Paperless" gekozen (eigen gebruiker) → `D5 D8 E9 D4 03 E0`, dan voor- en achterkant om en om in blokken van 128 kB, beide eindigend met CHECK CONDITION + EOM → beeldinfo → `E0` geeft "geen papier" → `D6`. Eén vel kleur/300 in ~16 s. PDF naar Paperless-ngx geüpload.
+- Beeldinfo bij kleur/300: breedte `0xa30`, max. hoogte `0x1130`, hoogte `0xe60`, dpi `0x12c` (300) op offset 16 en 20.
+
+- Na 180° draaien stond de pagina **op zijn kop**: bij deze scanner en deze manier van invoeren komen de pagina's dus rechtop binnen (anders dan ScanSnack meldt; mogelijk hangt het af van hoe het papier ingelegd wordt). Draaien staat daarom standaard uit (`AIRSCAP_IX1500_ROTATE=180` zet het aan). Er zat nog een achtergrondrand om het papier; bijsnijden is toegevoegd (`AIRSCAP_IX1500_CROP`, standaard aan).
+
+### 11.7 Eigen gebruiker "AirScap" (claim)
+
+Op verzoek van de gebruiker gebouwd, zodat AirScap niet meer de ScanSnap Home-identiteit hoeft te lenen. Alleen actief met `AIRSCAP_IX1500_CLAIM=true` en zonder `AIRSCAP_HOST_ID`/`AIRSCAP_USER_ID`.
+
+- AirScap maakt een eigen identiteit (`/data/ssnr-identity.json`: willekeurig host-ID, gebruikers-ID, MAC van de NAS, naam `AIRSCAP_IX1500_NAME`, standaard "AirScap").
+- Vóór elke sessie leest AirScap alleen (`0x13`, `0x0100`): staat het niet in de gebruikerslijst, dan volgt de claim; staat een andere gebruiker op het scherm geselecteerd, dan stuurt het géén `RESERVE` en kijkt het 5 s later opnieuw. `ffff…`/`0000…` als selectie telt als "onbekend" (zie §11.6).
+- Claim: `RESERVE` modus 5 → `0x0100` (kopie naar `/data/ix1500-users-backup-<tijd>.json`) → `0x0110` met de lijst ongewijzigd en in dezelfde volgorde plus de eigen gebruiker (icoon 9, kleur 2) en één profiel (sjabloon van ScanSnack, MIT; naam = gebruikersnaam) → aanmelden → altijd afsluiten met `0x30` → `0x12` → `RESERVE` modus 0. JSON-sleutels houden hun volgorde.
+- Daarna moet de gebruiker "AirScap" op het aanraakscherm kiezen.
+- Getest tegen de nepscanner (volgorde, back-up, lijst en volgorde, profiel-ID hergebruikt bij een tweede claim); nog niet tegen de echte scanner.
+
+## 12. Externe bron: panelbeater (gevonden 1 december 2026)
+
+[panelbeater](https://github.com/appositeit/panelbeater) is een Python-daemon (GPL-2.0-or-later) die de aanraakknop van de iX1500 onder Linux laat werken, via wifi of USB. Eigen opnames van ScanSnap Home, getest op een iX1500. Omdat de licentie GPL is, neemt AirScap (MIT) **geen code** over, alleen protocolfeiten in eigen woorden en code. De beschrijving staat in hun `docs/PROTOCOL.md`.
+
+### 12.1 Wat overeenkomt met ScanSnack en AirScap
+
+- Poorten, kop van 16 bytes (`ssNR`), de scanner groet eerst, één verzoek per verbinding op 53219.
+- `RESERVE` (`0x11`): de waarde op body-offset 4 (bij hen "intent") is onze modus. Modus 0 alleen voor het host-ID dat de scanner als het zijne ziet (anders -7); modus 5 voor elk host-ID en nodig om de gebruikerslijst te schrijven. Modus 5 laat het scherm "Bezig…" tonen; niet herhalen.
+- De lijst schrijven vervangt de hele lijst: lezen, jezelf toevoegen, alles terugsturen. `select` en profielen van anderen kan een host niet wijzigen; de gebruiker kiest op het scherm.
+- `host_id` (16 hex) bedenkt de host zelf. Na een fabrieksreset en opnieuw koppelen kwam hetzelfde host-ID terug.
+- Ze zien geen beveiliging: wie TCP 53219 bereikt, kan zich toevoegen.
+
+### 12.2 Nieuw voor AirScap
+
+- **Zoeken:** de iX1500 antwoordt op unicast, **niet op broadcast** (ook niet 255.255.255.255). Een broadcast-terugval (idee uit ferriscan) heeft dus geen zin.
+- **`RESERVE` -4:** bij hen betekent -4 dat er een **USB-kabel** aan de scanner zit; zolang die erin zit weigert de scanner aanmelden via het netwerk. ScanSnack ziet -4 ook als de scanner in de koppelstand blijft hangen. De foutmelding in AirScap noemt nu beide oorzaken.
+- **Knopmeldingen op UDP 55265:** alleen opdracht `0x01` is een druk op de knop. Ook `0x10` en `0x11` komen op die poort binnen; die zijn geen knopdruk (bij hen gevolgd door een mislukte scan en een herstart van de scanner). AirScap accepteert al alleen `0x01`.
+- **C2-status:** byte 4 bit 0 = scanknop ingedrukt (ongeveer een halve seconde), byte 4 bit 7 = scanner slaapt. Mogelijke reserve als een UDP-melding verloren gaat. Nog niet gebruikt.
+- **Afmelden:** `0x12` met de MAC en `0x01` op offset 11 van hun payload (in onze kop: het 4-bytes "extra"-veld = `00 00 00 01`). Volgens hen houdt een open registratie de scanner bezet tot een time-out. Mogelijk korter wachten na een herstart van AirScap als we bij afsluiten afmelden. Niet getest; zou een nieuw soort bericht zijn.
+- **Lege achterkanten:** gemiddelde helderheid werkt niet (blanco papier telt al als een paar procent donker). Tel de pixels die echt inkt zijn, na een rand van een kwart inch weg te laten (schaduw van de invoer). Een lege kant geeft dan vrijwel 0. AirScap doet dit nu voor de achterkant bij dubbelzijdig scannen, als blanco pagina's verwijderen aan staat (`BlankPageRemoval`, standaard aan): eigen code in `internal/ssnr/blank.go`, drempel 0,02% inkt. De gemeten waarde staat in het debuglog.
+- **Paneel dimt niet** zolang een host zich blijft aanmelden; de eigen slaaptimer van de scanner (mode page `0x34`) is alleen via USB in te stellen.
+- **Einde van een stapel:** bij hen komt de sense "lader leeg" via het netwerk nooit; ze kijken vóór elk volgend vel naar C2 (lader leeg) op een aparte verbinding. Bij ons gaf `E0` na het laatste vel wel "geen papier" (§11.6). Bij de proef met meerdere vellen hierop letten.
+
+### 12.3 Tegenstrijdig: lengteveld in `0x41`
+
+Het LE-lengteveld op offset 12 van de subkop:
+
+| bron | waarde |
+|---|---|
+| ScanSnack, opname van ScanSnap Home (Mac), aanmelden en `0x0110` van 8,9 kB | alleen de JSON |
+| eigen opname van ScanSnap Home (Windows, §4c) | JSON + 16 (subkop meegeteld) |
+| panelbeater, alle schrijfacties | JSON + 16; met alleen de JSON weigerde de scanner een lijst van 6 kB (`-2`), kleine stukken kwamen wel door |
+| ScanSnack live (claim) | alleen de JSON, werkte |
+
+AirScap stuurt nu alleen de JSON-lengte (zoals ScanSnack). Aanmelden werkt zo op deze scanner. Of de claim (`0x0110`, enkele kB) zo slaagt, blijkt bij de proef. **Weigert de scanner `0x0110` (`ffffffff` of `fffffffe`), probeer dan eerst JSON + 16** voordat je iets anders verandert.
+
+### 11.8 Eerste claimpoging (1 december 2026)
+
+Scanner net aangezet, ScanSnap Home uit, `AIRSCAP_IX1500_CLAIM=true`, geen computer gekozen op het aanraakscherm.
+
+- `0x13` en `0x0100` (antwoord 7152 bytes) gingen goed; AirScap stond niet in de lijst. `RESERVE` modus 5 gaf status 0 (bytes 12–15 = `00000001`).
+- De tweede `0x0100` (in de koppelstand) had **geen `conn_user.select`**. Zonder `select` kan de schrijfopdracht niet gemaakt worden (ScanSnack weigert dan ook), dus AirScap stopte vóór `0x0110`: **er is niets naar de scanner geschreven**. Daarna netjes afgesloten: `0x30` (status 3, één keer 2) → `0x12` → `RESERVE` modus 0 (status 0).
+- **Fout in AirScap:** die mislukking werd niet geblokkeerd, dus AirScap herhaalde de hele claim elke 5 s (13 keer `RESERVE` modus 5 in 1,5 minuut, elke keer een back-up). Discovery bleef daarbij wel werken.
+- Na elke `RESERVE` modus 5 stuurde de scanner een UDP-melding met opdracht `0x11` naar 55265 (drie keer, oplopende teller). Die ging via het VENS-pad en startte een "knopscan" (mislukte, want geen sessie). Bevestigt panelbeater: `0x11` is geen knopdruk.
+- Hersteld: een mislukte claim blokkeert verdere pogingen tot een herstart. ssNR-meldingen die geen knopdruk zijn worden genegeerd.
+- Tweede poging (tussenversie): AirScap wachtte zonder `select` op een keuze op het scherm, alleen lezend. `select` bleef ontbreken, ook ruim 2 minuten lang. Waarschijnlijk toont het scherm zonder verbonden programma geen computers om te kiezen, dus die keuze komt er niet zolang ScanSnap Home uit staat.
+- Nu: ontbreekt `select`, dan zet AirScap in de schrijfopdracht `select` op het eigen host-ID (`kind` 1). Zo doet panelbeater het ook, met succes. Een bestaande `select` wordt nooit veranderd. Onzeker of de iX1500 van de gebruiker dit accepteert; bij weigering wordt er niets geschreven en blijft het bij één poging.
+- Derde poging, terug naar de geleende ScanSnap Home-identiteit (`CLAIM=false`, `HOST_ID`/`USER_ID` gezet): de nieuwe controle vóór de sessie vond het host-ID (`SingleModeID`) **niet** in de gebruikerslijst en stopte. Vanochtend werkte deze identiteit wel (toen bestond die controle nog niet). Mogelijke verklaring: in de JSON staat het host-ID in een andere vorm (bijv. byte-omgekeerd) dan in `RESERVE`. Onzeker. Hersteld: bij een geleende identiteit alleen loggen hoe het host-ID in de lijst voorkomt (`exact`, `reversed`, `none`); `RESERVE` beslist, zoals vanochtend. Dit bepaalt ook welke vorm de claim moet schrijven.
+- Vierde poging (geleende identiteit, versie met diagnose): `users=0`, `host_id_match=none`, `panel_selection=false`, 6 profielen (alle met de `user_id` van ScanSnap Home). `RESERVE` modus 0 gaf status 0 en de sessie ging open. **De gebruikerslijst van deze scanner is leeg.** ScanSnap Home voor Windows registreert zich hier kennelijk niet als gebruiker (het host-ID heet in het register ook `SingleModeID`). Bij een lege lijst accepteert de scanner `RESERVE` voor elk host-ID (dat zegt panelbeater ook) en is er geen `select`. Dat verklaart alle eerdere uitkomsten van vandaag.
+- Gevolg: met een eigen identiteit is **geen claim nodig** zolang de lijst leeg is. AirScap verbindt dan direct, zonder koppelstand en zonder te schrijven. De claim blijft alleen voor scanners waar al gebruikers in de lijst staan.
+
+### 11.9 Eigen identiteit zonder claim (1 december 2026)
+
+- Eigen host-ID en gebruikers-ID (`/data/ssnr-identity.json`), lege gebruikerslijst: `RESERVE` modus 0 status 0, sessie open. Niets geschreven.
+- **Scan via de web-UI** (kleur, 300 dpi, dubbelzijdig, 2 vellen): profiel "Scan to Paperless" gekozen (niet van ons), `D5 D8 E9 D4 03`, per vel `E0` en lezen voor- en achterkant om en om. Na het tweede vel gaf `E0` CHECK CONDITION met sense "geen papier" (`80 03`), daarna `D6`. Netjes afgesloten, ~36 s. De stelling van panelbeater dat "lader leeg" via wifi niet komt, geldt hier dus niet.
+- Lege achterkanten: inktfractie achterkant vel 1 = 0,029 (bedrukt), achterkant vel 2 = 0,000002 (leeg, weggelaten). Resultaat 3 pagina's. Ruim onderscheid met de drempel 0,0002.
+- **Aanraakscherm met eigen gebruikers-ID:** geen knopmelding `0x01`, wel één melding `0x10`; daarna werd de besturingspoort ~30 s onbereikbaar en verbrak de scanner de verbinding (AirScap verbond daarna opnieuw). Met het gebruikers-ID van ScanSnap Home kwam er wel `0x01`. Vermoeden: het scherm scant alleen naar een host die zich aanmeldt met het gebruikers-ID dat bij de profielen hoort. Onzeker (niet bevestigd wat er op het scherm gebeurde).
+- Aanpassing: bij een lege lijst neemt AirScap tijdens het draaien het gebruikers-ID over dat de meeste profielen bezit (uit de `0x0100`-lijst, dus zonder iets uit Windows te halen). Het identiteitsbestand blijft ongewijzigd.
+- Twee scans via "Scannen en bekijken" in de web-UI kwamen niet in Paperless: die knop toont alleen een voorbeeld (zo ontworpen, upstream). Naar Paperless gaat het via de knop op het aanraakscherm.
+- De pagina's stonden licht scheef en de rechte uitsnede liet een strook achtergrond langs de rand. Toegevoegd: rechtzetten (`internal/ssnr/deskew.go`, eigen code). Per rij van de verkleinde afbeelding het eerste en laatste stuk papier, een rechte lijn door de linker- en rechterrand (uitschieters eruit), beide randen moeten het eens zijn (binnen 0,4°); kantelingen tussen 0,1° en 6° worden rechtgezet, daarna pas bijsnijden. `AIRSCAP_IX1500_DESKEW` (standaard aan). De gemeten hoek staat in het debuglog ("iX1500 deskew"). Alleen met gemaakte testbeelden gecontroleerd; de voorbeeldscan van de gebruiker was al bijgesneden en dus niet bruikbaar om te meten.
+
+### 11.10 Volledig werkend (1 december 2026)
+
+Eigen identiteit, lege gebruikerslijst, gebruikers-ID van de profielen overgenomen: knop op het aanraakscherm gaf een gewone `0x01`-melding, profiel "Scan to Paperless" (`own=true`), dubbelzijdig 300 dpi kleur, 2 vellen. Resultaat in Paperless-ngx: 3 pagina's (lege achterkant weggelaten), rechtop, bijgesneden tot precies A4 (2480 × 3500 à 3508 pixels), randen overal papier (helderheid 249–255), recht. Rechtzetten mat 0° (vel recht ingevoerd). Niets uit Windows gehaald, niets naar de scanner geschreven.
+- Web-UI: in het voorbeeldvenster staat nu een knop om de gescande pagina's naar de bestemming van de scanknop te sturen (map, FTP of Paperless), met hetzelfde bestandsformaat en dezelfde OCR-instelling. AirScap bewaart alleen het laatste voorbeeld, 30 minuten, en verstuurt het maar één keer. Geldt ook voor de iX500.
+
+### 11.11 Herstart van de container (1 december 2026)
+
+- Na "Re-pull" antwoordde de scanner ~50 s lang op zoekverzoeken met pakketjes van 12 bytes in plaats van de gewone 144 bytes (de oude sessie liep nog). Daarna ging de nieuwe sessie open, maar ~95 s na de herstart (dus bij de time-out van de oude sessie) werd de besturingspoort even onbereikbaar, gaf `0x0610` (profiel kiezen) `fffffffe` (-2) en verbrak de scanner de verbinding. Een knopscan (grijs) in dat venster mislukte; AirScap verbond daarna vanzelf opnieuw. De mislukking had dus niets met grijs te maken.
+- Aanpassing: bij afsluiten (en bij het opgeven van een verbroken sessie) stuurt AirScap `0x12` met `00 00 00 01` in het extra-veld, zoals bij het afsluiten van de koppelstand, om zich af te melden (panelbeater gebruikt dit als "unregister"). Verwachting: na een herstart geen hangende oude sessie meer. Nog niet bevestigd.
+- De 12-byte-antwoorden worden nu in hex gelogd (debug), om ze later te kunnen duiden.
+
+### 11.12 Grijs (1 december 2026)
+
+- Knopscan met kleurmodus "grijs" in de web-UI: AirScap stuurde het grijze D4-blok (byte 13 = `00`, byte 40 = `05`, afgeleid van ScanSnacks gray/150), maar de scanner leverde bij 300 dpi gewoon kleur: in de PDF even kleurrijk als de kleurscan (zelfde maximale kleurafwijking), en de JPEG's waren ongeveer twee keer zo groot (≈ 5 MB voor 2 vellen, ~36 s per vel). ScanSnack merkt al op dat ook "grijze" JPEG's drie kanalen hebben en dat alleen gray/150 met een opname is vastgelegd. Onzeker welke bytes ScanSnap Home bij gray/300 stuurt.
+- Aanpassing: bij grijs en zwart-wit op 300 dpi vraagt AirScap de scanner om kleur (het kleurblok is bij 300 dpi live bewezen, sneller en kleiner) en zet elke pagina zelf om; op 150 dpi blijft het grijze blok (door ScanSnack vastgelegd). AirScap zet elke pagina zelf om naar een JPEG met één kanaal (het luma-kanaal van de scanner-JPEG). Zwart-wit-PDF's accepteren nu ook zulke JPEG's (drempel 128); losse zwart-wit-afbeeldingen (TIFF) voor de iX1500 zijn nog niet gemaakt.
+- 600 dpi: de web-UI biedt voor de iX1500 nu 150, 300 en 600 dpi (200 viel al terug op 300). Kleur/600 volgt ScanSnacks opname (D4 byte-identiek, leeslengte 0x20000); grijs op 600 gaat in kleur en wordt omgezet. Voor de iX500 verandert er niets: 600 dpi wordt daar niet aangeboden en zou anders als 300 dpi gescand worden. Nog niet op dit apparaat getest.
+
+### 11.13 600 dpi (1 december 2026)
+
+- Eerste scan op 600 dpi (kleur, dubbelzijdig, een folder met een donkerblauwe voorkant): de pagina's kwamen onbewerkt in Paperless. Oorzaak: de scanner zet bij 600 dpi de volle hoogte van het scanvenster in de JPEG-kop (8808 rijen = 14,7 inch), maar stopt de beelddata aan het eind van het papier (hier na 5256 rijen) met het eindmarkeerpunt. Go's decoder weigert dat ("bad RST marker"), andere tonen de rest grijs. De scanner gebruikt één herstartinterval per blokrij (DRI 653 = 5224/8), dus de echte hoogte volgt uit het aantal herstartmarkeringen. Bij 300 dpi klopte de kop wel.
+- Aanpassing: `FixJPEGHeight` zet de hoogte in de kop op het werkelijke aantal rijen (alleen kleiner, nooit groter; zonder herstartmarkeringen de hoogte uit de beeldinfo).
+- Bijsnijden en rechtzetten herkenden alleen papier dat lichter is dan de achtergrond. De donkere voorkant werd daardoor niet bijgesneden en van de achterkant werd een donkere rand afgesneden. Nu: papier is wat duidelijk lichter **of** donkerder is dan de achtergrond (achtergrond gemeten langs links, rechts en boven), met drempels halverwege tussen achtergrond en papier, zodat de iets donkerdere achtergrond vlak naast het vel en de randschaduw (~2 mm bij 600 dpi) buiten blijven. Van de profielen wordt het langste aaneengesloten stuk genomen (stofstrepen in de achtergrond tellen niet mee).
+- De lijnfit voor het rechtzetten gaf op deze pagina's geen uitkomst omdat er na vier rondes nog steeds enkele punten afvielen; nu maximaal acht rondes en goed als er genoeg punten dicht bij de lijn liggen. Gemeten: voorkant +0,9°/+1,0° (links/rechts), achterkant −0,9°/−0,9°. Linker- en rechterrand mogen nu 0,8° verschillen (was 0,4°).
+- Nagerekend op de twee echte pagina's: beide even groot (≈ 3480 × 4940), randen overal papier, recht.

@@ -4,9 +4,18 @@ AirScap is een bridge in Go voor ScanSnap-scanners via wifi. Het spreekt het eig
 
 ## Huidige opdracht: iX1500
 
-Lees eerst `docs/ix1500-onderzoek.md`. Kort: zoeken en het welkomstpakket werken, maar de iX1500 weigert het koppelen op de manier van de iX500 (`RESERVE` 0x11, status -5). ScanSnap Home registreert eerst een host-ID (8 bytes) en naam op de scanner (`0x41`/`0x100c`) en stuurt `RESERVE` met interface-versie `0x0100` en dat host-ID. AirScap stuurt `0x0004` en nullen. Uitleg in §8 van dat document. Het actuele plan staat in §8.6.
+Lees eerst `docs/ix1500-onderzoek.md`, vooral **§9 (overdracht)**, **§10 (ScanSnack)** en **§11 (plan)**. Kort:
 
-De gebruiker heeft een iX1500 op `192.168.2.153`. AirScap draait op de NAS `192.168.2.100`. ScanSnap Home draait in een Windows-VM op `192.168.2.181`. Behalve bij opnames moet ScanSnap Home uit staan: de scanner praat met één programma tegelijk.
+- Zoeken en het welkomstpakket werken. Het koppelen (`RESERVE`, 0x11) nog niet.
+- Met interface-versie `0x0100` en het host-ID van de ScanSnap Home-gebruiker in `RESERVE` geeft de iX1500 nu status **-7** (eerst -5). Het token (willekeurig of MAC) maakt geen verschil.
+- **-7 betekent: het host-ID is niet de gebruiker die op het aanraakscherm geselecteerd is.** Dat staat in ScanSnack (`github.com/elte0/scansnack`, MIT), een Python-project dat de iX1500 via wifi al werkend heeft. Lees **§10** voor wat daaruit voor AirScap volgt, inclusief de volgende proef (C1).
+- **Aanpak:** de werkende iX1500-volgorde van ScanSnack (MIT) naar Go overzetten in een nieuw pakket `internal/ssnr/`, stap voor stap volgens §11.4. Eerst met de identiteit van de VM (geen schrijfactie), pas later en alleen met toestemming een eigen gebruiker "AirScap" op de scanner.
+- **Stand:** de overzetting staat op branch `ix1500-ssnr` (pakket `internal/ssnr/`, zie §11.5), PR #8. Testimage: `ghcr.io/allergoloog/airscap:ix1500-ssnr`. PR #7 (de `RESERVE`-experimenten) is daardoor vervangen.
+- **Werkt (§11.9–11.10):** de gebruikerslijst van deze scanner is leeg (ScanSnap Home voor Windows, enkele-gebruikersstand). AirScap verbindt dan met een eigen identiteit en neemt het gebruikers-ID van de profielen over; de knop op het aanraakscherm scant naar Paperless, dubbelzijdig, lege achterkanten weg, bijgesneden en rechtgezet. Niets geschreven. De claim (`AIRSCAP_IX1500_CLAIM`) is alleen nodig bij scanners met gebruikers en is nog niet op een echte scanner getest.
+
+De gebruiker heeft een iX1500 op `192.168.2.153`. AirScap draait als Portainer-stack op de NAS `192.168.2.100` (host-netwerk, web-UI op poort 8091). ScanSnap Home draait in een Windows-VM op dezelfde NAS, op `192.168.2.181`. Behalve bij opnames moet ScanSnap Home uit staan: de scanner praat met één programma tegelijk.
+
+**Let op:** de iX1500 stopt met antwoorden op zoekverzoeken na een reeks mislukte `RESERVE`-pogingen, en herstelt pas na uit- en aanzetten. Doe per proef één poging, en laat de gebruiker de scanner vooraf uit en aan zetten. De testversie probeert bij een ssNR-scanner na een mislukte `RESERVE` niet meer automatisch opnieuw; houd dat zo.
 
 ## Opbouw
 
@@ -15,6 +24,7 @@ De gebruiker heeft een iX1500 op `192.168.2.153`. AirScap draait op de NAS `192.
   - `const.go`: magics (`VENS`, `ssNR`), `ProtocolMagic()` (wordt `ssNR` na een ssNR-welkomstpakket), poorten, opdrachtcodes
   - `packets.go`: opbouwen en ontleden van pakketten
   - `discovery.go`, `session.go`, `data.go`: netwerkverkeer
+- `internal/ssnr/`: het iX1500-protocol (ssNR), los van `vens`; `internal/scanner/ix1500.go` koppelt het aan de `Scanner`
 - `internal/scanner/`: scantaken, PDF, opslaan (atomisch), FTP, Paperless (met bewaren in `unsent/` bij mislukken)
 - `internal/webui/`: HTTP-API en `static/` (één `index.html` met Alpine.js, teksten in `messages.js` met `nl` en `en`)
 - `internal/config/`: instellingen; geheimen (FTP-wachtwoord, Paperless-token) gaan nooit naar de browser
