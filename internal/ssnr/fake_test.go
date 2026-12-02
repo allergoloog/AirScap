@@ -515,3 +515,32 @@ func TestClaimPayloadReplacesInPlace(t *testing.T) {
 		t.Error("reply without conn_user accepted")
 	}
 }
+
+// Off-white paper, hardly brighter than the background, with an uneven
+// tint: the paper map is patchy. Whatever PaperBox decides, it must not cut
+// off print (seen live: a quarter of a page kept).
+func TestPaperBoxKeepsPrint(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 640, 760))
+	paper := image.Rect(20, 10, 620, 760)
+	text := image.Rect(60, 60, 580, 720)
+	for y := 0; y < 760; y++ {
+		for x := 0; x < 640; x++ {
+			v := 237 + (x*7+y*13)%3 - 1 // background with a little noise
+			p := image.Pt(x, y)
+			if p.In(paper) {
+				v = 239
+				if x > 400 && y > 380 { // one part of the sheet a bit brighter
+					v = 248
+				}
+				if p.In(text) && y%24 < 3 && (x/40)%4 != 3 {
+					v = 30 // text lines
+				}
+			}
+			img.Pix[y*img.Stride+x] = uint8(v)
+		}
+	}
+	box, ok := PaperBox(img)
+	if ok && !text.In(box) {
+		t.Errorf("box %v cuts off print in %v", box, text)
+	}
+}
