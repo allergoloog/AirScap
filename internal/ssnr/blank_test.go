@@ -3,6 +3,7 @@ package ssnr
 import (
 	"bytes"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"math/rand"
 	"testing"
@@ -96,5 +97,61 @@ func TestProcessPageGray(t *testing.T) {
 	}
 	if _, ok := img.(*image.Gray); !ok || w != 64 || h != 48 {
 		t.Errorf("got %T %dx%d, want a 64x48 gray image", img, w, h)
+	}
+}
+
+// A blank A4 side at 150 dpi with, optionally, a crease (a slanted grey line
+// in pieces), a dark rule, or a word of text.
+func creasePage(crease, rule, word bool) *image.Gray {
+	const w, h = 1240, 1754
+	img := image.NewGray(image.Rect(0, 0, w, h))
+	for i := range img.Pix {
+		img.Pix[i] = 252
+	}
+	if crease {
+		for x := 40; x < w-40; x++ {
+			if (x/90)%3 == 2 { // gaps between the pieces
+				continue
+			}
+			y := 870 + x/200 // slanted
+			img.SetGray(x, y, color.Gray{170})
+			if x%3 == 0 {
+				img.SetGray(x, y+1, color.Gray{180})
+			}
+		}
+	}
+	if rule {
+		for x := 200; x < 1000; x++ {
+			img.SetGray(x, 1200, color.Gray{20})
+			img.SetGray(x, 1201, color.Gray{20})
+		}
+	}
+	if word {
+		for i := 0; i < 6; i++ { // six "letters"
+			for y := 400; y < 418; y++ {
+				for x := 300 + i*14; x < 310+i*14; x++ {
+					img.SetGray(x, y, color.Gray{30})
+				}
+			}
+		}
+	}
+	return img
+}
+
+func TestBlankIgnoresCrease(t *testing.T) {
+	cases := []struct {
+		name               string
+		crease, rule, word bool
+		blank              bool
+	}{
+		{"crease only", true, false, false, true},
+		{"crease and a word", true, false, true, false},
+		{"dark printed rule", false, true, false, false},
+	}
+	for _, c := range cases {
+		f := InkFraction(creasePage(c.crease, c.rule, c.word), 150)
+		if got := f < BlankInkFraction; got != c.blank {
+			t.Errorf("%s: blank=%v (ink %.2g), want %v", c.name, got, f, c.blank)
+		}
 	}
 }
