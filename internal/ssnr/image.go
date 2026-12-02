@@ -77,6 +77,14 @@ func ProcessSheet(sides [][]byte, o PageOptions) []ProcessedPage {
 			continue
 		}
 		imgs[i] = img
+	}
+	if o.Crop {
+		cropSheet(imgs)
+	}
+	for i, img := range imgs {
+		if img == nil {
+			continue
+		}
 		if o.AutoRotate {
 			orient[i] = DetectUpsideDown(img, o.DPI)
 			slog.Debug("iX1500 orientation", "side", i, "ratio", math.Round(orient[i].Ratio*100)/100, "votes", orient[i].Votes,
@@ -145,19 +153,81 @@ func preparePage(b []byte, o PageOptions) (image.Image, error) {
 			src = rotate(src, angle, backgroundLevel(src))
 		}
 	}
-	img := src
-	if o.Crop {
-		box, ok := PaperBox(src)
-		slog.Debug("iX1500 crop", "found", ok, "box", box, "scan", src.Bounds())
-		if ok {
-			if s, ok := src.(interface {
-				SubImage(image.Rectangle) image.Image
-			}); ok {
-				img = s.SubImage(box)
+	return src, nil
+}
+
+// cropSheet crops each side to its paper box. A side whose box cannot be
+// found (off-white paper hardly brighter than the background, seen live)
+// borrows the box of the other side of the sheet, mirrored left-right:
+// both sides show the same sheet, seen from the other side. The borrowed
+// box is used only if no print lies outside it.
+func cropSheet(imgs []image.Image) {
+	boxes := make([]image.Rectangle, len(imgs))
+	found := make([]bool, len(imgs))
+	for i, img := range imgs {
+		if img == nil {
+			continue
+		}
+		boxes[i], found[i] = PaperBox(img)
+		slog.Debug("iX1500 crop", "side", i, "found", found[i], "box", boxes[i], "scan", img.Bounds())
+	}
+	for i, img := range imgs {
+		if img == nil || found[i] {
+			continue
+		}
+		for j, other := range imgs {
+			if j == i || other == nil || !found[j] {
+				continue
 			}
+			box, ok := mirroredBox(boxes[j], other.Bounds(), img.Bounds())
+			if ok && boxFits(img, box) {
+				boxes[i], found[i] = box, true
+				slog.Debug("iX1500 crop from the other side", "side", i, "box", box)
+			} else {
+				slog.Debug("iX1500 crop from the other side does not fit", "side", i, "box", box)
+			}
+			break
 		}
 	}
-	return img, nil
+	for i, img := range imgs {
+		if img == nil || !found[i] {
+			continue
+		}
+		if s, ok := img.(interface {
+			SubImage(image.Rectangle) image.Image
+		}); ok {
+			imgs[i] = s.SubImage(boxes[i])
+		}
+	}
+}
+
+// mirroredBox mirrors box, found on a scan with bounds from, left-right onto
+// a scan with bounds to, and moves it inwards a little: the two sides are
+// read by different sensors and may be a few pixels apart.
+func mirroredBox(box, from, to image.Rectangle) (image.Rectangle, bool) {
+	if absInt(from.Dx()-to.Dx()) > from.Dx()/50 || absInt(from.Dy()-to.Dy()) > from.Dy()/20 {
+		return image.Rectangle{}, false
+	}
+	b := box.Sub(from.Min)
+	const inset = 16
+	m := image.Rect(from.Dx()-b.Max.X+inset, b.Min.Y+inset, from.Dx()-b.Min.X-inset, b.Max.Y-inset)
+	m = m.Intersect(image.Rect(0, 0, to.Dx(), to.Dy()))
+	if m.Dx() <= 0 || m.Dy() <= 0 {
+		return image.Rectangle{}, false
+	}
+	return m.Add(to.Min), true
+}
+
+// boxFits reports whether box leaves no print outside it on src.
+func boxFits(src image.Image, box image.Rectangle) bool {
+	small, sw, sh := reduce(src)
+	if small == nil {
+		return false
+	}
+	pm, _ := newPaperMap(small, sw, sh) // only the background level is needed
+	b := box.Sub(src.Bounds().Min)
+	n, limit := inkOutside(pm, b.Min.X/cropScale, b.Min.Y/cropScale, b.Max.X/cropScale, b.Max.Y/cropScale)
+	return n <= limit
 }
 
 // Rotate180JPEG turns a JPEG by 180°.
@@ -309,4 +379,11 @@ func toGray(src image.Image) *image.Gray {
 		}
 	}
 	return g
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
