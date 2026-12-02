@@ -39,6 +39,8 @@ services:
       AIRSCAP_IX1500_CROP: ${IX1500_CROP:-true}
       # Straighten pages that went in crooked ("false" disables).
       AIRSCAP_IX1500_DESKEW: ${IX1500_DESKEW:-true}
+      # Turn pages whose text is upside down ("true" enables; 180° only).
+      AIRSCAP_IX1500_AUTOROTATE: ${IX1500_AUTOROTATE:-false}
       TZ: ${TZ:-Europe/Amsterdam}
     volumes:
       # Settings made in the web UI are kept here.

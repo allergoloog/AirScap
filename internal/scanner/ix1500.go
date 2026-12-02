@@ -22,6 +22,9 @@ var (
 	// IX1500Rotate180 turns pages by 180°. ScanSnack saw upside-down pages;
 	// in the first AirScap test the pages came upright, so it is off by default.
 	IX1500Rotate180 = false
+	// IX1500AutoRotate turns pages whose text is upside down (180° only).
+	// Off by default; set from AIRSCAP_IX1500_AUTOROTATE.
+	IX1500AutoRotate = false
 	// IX1500Crop crops pages to the paper (the scanner sends the whole scan area).
 	IX1500Crop = true
 	// IX1500Deskew straightens pages that went in crooked (before cropping).
@@ -164,14 +167,24 @@ func (s *Scanner) scanSSNR(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.
 	var pages []vens.Page
 	sheet := 0
 	err := s.ix.Scan(st, func(sh ssnr.Sheet) error {
-		for side, img := range [][]byte{sh.Front, sh.Back} {
+		sides := [][]byte{sh.Front, sh.Back}
+		for i, img := range sides {
+			if len(img) > 0 {
+				sides[i] = ssnr.FixJPEGHeight(img, int(sh.Info.Height))
+			}
+		}
+		// Both sides at once: with auto-rotation an unclear side follows the
+		// other side of the sheet.
+		processed := ssnr.ProcessSheet(sides, ssnr.PageOptions{Crop: IX1500Crop, Deskew: IX1500Deskew, Gray: gray,
+			Rotate180: IX1500Rotate180, AutoRotate: IX1500AutoRotate, DPI: st.DPI, Quality: 90})
+		for side, img := range sides {
 			if len(img) == 0 {
 				continue
 			}
-			img = ssnr.FixJPEGHeight(img, int(sh.Info.Height))
-			out, w, h, err := ssnr.ProcessPage(img, ssnr.PageOptions{Crop: IX1500Crop, Deskew: IX1500Deskew, Gray: gray, Rotate180: IX1500Rotate180, Quality: 90})
-			if err != nil {
-				slog.Warn("could not process page, keeping it as delivered", "err", err)
+			pp := processed[side]
+			out, w, h := pp.JPEG, pp.Width, pp.Height
+			if pp.Err != nil {
+				slog.Warn("could not process page, keeping it as delivered", "err", pp.Err)
 				out, w, h = img, 0, 0
 			}
 			if side == 1 && cfg.BlankPageRemoval {

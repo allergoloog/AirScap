@@ -579,3 +579,18 @@ Eigen identiteit, lege gebruikerslijst, gebruikers-ID van de profielen overgenom
 - Bijsnijden en rechtzetten herkenden alleen papier dat lichter is dan de achtergrond. De donkere voorkant werd daardoor niet bijgesneden en van de achterkant werd een donkere rand afgesneden. Nu: papier is wat duidelijk lichter **of** donkerder is dan de achtergrond (achtergrond gemeten langs links, rechts en boven), met drempels halverwege tussen achtergrond en papier, zodat de iets donkerdere achtergrond vlak naast het vel en de randschaduw (~2 mm bij 600 dpi) buiten blijven. Van de profielen wordt het langste aaneengesloten stuk genomen (stofstrepen in de achtergrond tellen niet mee).
 - De lijnfit voor het rechtzetten gaf op deze pagina's geen uitkomst omdat er na vier rondes nog steeds enkele punten afvielen; nu maximaal acht rondes en goed als er genoeg punten dicht bij de lijn liggen. Gemeten: voorkant +0,9°/+1,0° (links/rechts), achterkant −0,9°/−0,9°. Linker- en rechterrand mogen nu 0,8° verschillen (was 0,4°).
 - Nagerekend op de twee echte pagina's: beide even groot (≈ 3480 × 4940), randen overal papier, recht.
+
+### 11.14 Automatisch draaien (2 december 2026)
+
+**Gezien:** een scan van twee kanten (folder, voorkant tekst, achterkant omslag met foto en witte tekst op blauw) kwam helemaal op zijn kop binnen. In het profiel dat AirScap naar de scanner stuurt zit geen veld voor draaien of oriëntatie; automatisch draaien in ScanSnap Home gebeurt dus waarschijnlijk op de pc (niet bevestigd).
+
+**Aanpak (`internal/ssnr/orient.go`):** in Latijns schrift steken meer letters boven de x-hoogte uit (b, d, h, l, hoofdletters) dan onder de basislijn (g, p, y). Per tekstregel wordt de inkt boven en onder de dichte middenband opgeteld, op een kopie van 150 dpi, in verticale stroken zodat kolommen en plaatjes geen regels samenvoegen. Donkere tekst op licht en lichte tekst op donker tellen allebei. Verhouding boven/onder ≥ 1,5: rechtop; ≤ 1/1,5: op zijn kop; anders, of minder dan 10 regels: onbeslist. Een onbesliste kant volgt de andere kant van hetzelfde vel (een vel dat op zijn kop ingaat, heeft beide kanten op zijn kop); is geen van beide duidelijk, dan beslist `AIRSCAP_IX1500_ROTATE`.
+
+**Gemeten op de twee pagina's** (al bijgesneden):
+
+| Kant | Zoals gescand | Na 180° |
+|---|---|---|
+| Voorkant, veel tekst | 0,51 (66 regels) → op zijn kop | 1,81 → rechtop |
+| Omslag, foto | 0,75 (35 regels) → onbeslist | 1,51 |
+
+De omslag volgt de voorkant en komt dus ook rechtop. **Onzeker:** getest op één vel echt papier en synthetische pagina's. Alleen 180°, niet 90°/270°. Niet-Latijns schrift en pagina's zonder tekst blijven onbeslist. Standaard uit: `AIRSCAP_IX1500_AUTOROTATE=true`.
