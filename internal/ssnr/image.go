@@ -156,9 +156,9 @@ func preparePage(b []byte, o PageOptions) (image.Image, error) {
 	return src, nil
 }
 
-// cropSheet crops each side to its paper box. A side whose box cannot be
-// found (off-white paper hardly brighter than the background, seen live)
-// borrows the box of the other side of the sheet, mirrored left-right:
+// cropSheet crops each side to its paper box, found by EdgeBox or else
+// PaperBox. A side whose box cannot be found borrows the box of the other
+// side of the sheet, mirrored left-right:
 // both sides show the same sheet, seen from the other side. The borrowed
 // box is used only if no print lies outside it.
 func cropSheet(imgs []image.Image) {
@@ -168,8 +168,20 @@ func cropSheet(imgs []image.Image) {
 		if img == nil {
 			continue
 		}
-		boxes[i], found[i] = PaperBox(img)
-		slog.Debug("iX1500 crop", "side", i, "found", found[i], "box", boxes[i], "scan", img.Bounds())
+		// The edges (shadow, bottom line, top band) mark the paper
+		// whatever its brightness; the brightness map is the fallback,
+		// for instance for dark paper, whose edge does not rise above the
+		// shadow.
+		method := "edges"
+		boxes[i], found[i] = EdgeBox(img)
+		if found[i] && !boxFits(img, boxes[i]) {
+			found[i] = false
+		}
+		if !found[i] {
+			method = "brightness"
+			boxes[i], found[i] = PaperBox(img)
+		}
+		slog.Debug("iX1500 crop", "side", i, "found", found[i], "method", method, "box", boxes[i], "scan", img.Bounds())
 	}
 	for i, img := range imgs {
 		if img == nil || found[i] {
