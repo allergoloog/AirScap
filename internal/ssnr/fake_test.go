@@ -579,3 +579,44 @@ func TestSpanFracJoinsSplitPaper(t *testing.T) {
 		t.Errorf("span %d-%d %v, want 35-1272 (dust ignored)", lo, hi, ok)
 	}
 }
+
+func TestMirroredBox(t *testing.T) {
+	scan := image.Rect(0, 0, 5224, 7312)
+	m, ok := mirroredBox(image.Rect(124, 128, 5068, 7144), scan, scan)
+	if !ok || m != image.Rect(172, 144, 5084, 7128) {
+		t.Errorf("mirrored %v %v", m, ok)
+	}
+	if _, ok := mirroredBox(image.Rect(124, 128, 5068, 7144), scan, image.Rect(0, 0, 2612, 7312)); ok {
+		t.Error("different scan widths accepted")
+	}
+}
+
+// Front on off-white paper (hardly brighter than the background, print up to
+// the edges), back on white paper: the front borrows the back's box.
+func TestCropSheetBorrowsBox(t *testing.T) {
+	const w, h = 640, 760
+	page := func(paper image.Rectangle, v uint8, print bool) *image.Gray {
+		img := image.NewGray(image.Rect(0, 0, w, h))
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				c := uint8(238)
+				if image.Pt(x, y).In(paper) {
+					c = v
+					if print && y%16 < 3 && x > paper.Min.X+8 && x < paper.Max.X-8 && (x/30)%3 != 2 {
+						c = 30
+					}
+				}
+				img.Pix[y*img.Stride+x] = c
+			}
+		}
+		return img
+	}
+	backPaper := image.Rect(60, 20, 620, 740)
+	frontPaper := image.Rect(20, 20, 580, 740) // the same sheet, mirrored
+	imgs := []image.Image{page(frontPaper, 240, true), page(backPaper, 252, false)}
+	cropSheet(imgs)
+	got := imgs[0].Bounds()
+	if !got.In(frontPaper) || got.Dx() < frontPaper.Dx()-60 || got.Dy() < frontPaper.Dy()-60 {
+		t.Errorf("front cropped to %v, paper %v", got, frontPaper)
+	}
+}

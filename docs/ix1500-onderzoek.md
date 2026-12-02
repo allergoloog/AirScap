@@ -619,3 +619,9 @@ Twee scans van de gebruiker (A4, dubbelzijdig, 600 dpi). Alleen de verwerkte PDF
 **Aanpassing:** de langste strook is de kern; stroken van minstens 2 % die minder dan 10 % ervan af liggen, worden erbij genomen. Op de ruwe voorkant geeft dat (140,128)–(5088,7136), het hele A4-vel; de achterkant blijft (128,140)–(5072,7164). Een smalle stofstreep in de achtergrond (< 2 %) telt niet mee.
 
 **Lege voorkant:** de lege-paginacheck gold alleen voor achterkanten. Bij een vel dat andersom ingaat, staat de lege kant voor. De check geldt nu voor beide kanten; deze voorkant meet 1,8·10⁻⁶ inkt en valt weg.
+
+**Na de aanpassing (20:26, BENU-vel, lege kant voor):** lege kant (136,124)–(5084,7140), heel A4, als leeg weggelaten; formulierkant heel A4, als op zijn kop herkend (−48 / 120) en gedraaid. Eén pagina in Paperless, rechtop. ✓
+
+**a.s.r.-vel (20:32), ruwe pagina's.** Het papier is gebroken wit en gekreukt: 240–244 tegen een achtergrond van 237–238. De papierkaart van de tekstkant vond alleen de rechterkant; het vangnet zag 66 675 donkere blokjes buiten dat kader en sneed niet bij (pagina met grijze randen). De hartjeskant (zelfde vel, iets lichter papier) gaf wel een goed kader (124,128)–(5068,7144). Beide kanten waren rechtop; de tekstkant bleef onbeslist (49 / 210, onder 25 %), de hartjeskant +11 / 11, dus niets gedraaid. ✓
+
+**Aanpassing:** kan een kant geen kader vinden, dan neemt die het kader van de andere kant van het vel over, links-rechts gespiegeld (hetzelfde vel, van de andere kant gezien) en 16 pixels naar binnen (de twee sensoren liggen een paar pixels uit elkaar), maar alleen als er geen print buiten valt. Op de ruwe tekstkant: (172,144)–(5084,7128), 4912 × 6984 px.
