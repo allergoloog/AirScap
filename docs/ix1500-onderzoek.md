@@ -579,3 +579,62 @@ Eigen identiteit, lege gebruikerslijst, gebruikers-ID van de profielen overgenom
 - Bijsnijden en rechtzetten herkenden alleen papier dat lichter is dan de achtergrond. De donkere voorkant werd daardoor niet bijgesneden en van de achterkant werd een donkere rand afgesneden. Nu: papier is wat duidelijk lichter **of** donkerder is dan de achtergrond (achtergrond gemeten langs links, rechts en boven), met drempels halverwege tussen achtergrond en papier, zodat de iets donkerdere achtergrond vlak naast het vel en de randschaduw (~2 mm bij 600 dpi) buiten blijven. Van de profielen wordt het langste aaneengesloten stuk genomen (stofstrepen in de achtergrond tellen niet mee).
 - De lijnfit voor het rechtzetten gaf op deze pagina's geen uitkomst omdat er na vier rondes nog steeds enkele punten afvielen; nu maximaal acht rondes en goed als er genoeg punten dicht bij de lijn liggen. Gemeten: voorkant +0,9°/+1,0° (links/rechts), achterkant −0,9°/−0,9°. Linker- en rechterrand mogen nu 0,8° verschillen (was 0,4°).
 - Nagerekend op de twee echte pagina's: beide even groot (≈ 3480 × 4940), randen overal papier, recht.
+
+### 11.14 Automatisch draaien (2 december 2026)
+
+**Gezien:** een scan van twee kanten (folder, voorkant tekst, achterkant omslag met foto en witte tekst op blauw) kwam helemaal op zijn kop binnen. In het profiel dat AirScap naar de scanner stuurt zit geen veld voor draaien of oriëntatie; automatisch draaien in ScanSnap Home gebeurt dus waarschijnlijk op de pc (niet bevestigd).
+
+**Aanpak (`internal/ssnr/orient.go`):** in Latijns schrift steken meer letters boven de x-hoogte uit (b, d, h, l, hoofdletters) dan onder de basislijn (g, p, y). Per tekstregel wordt de inkt boven en onder de dichte middenband opgeteld, op een kopie van 150 dpi, in verticale stroken zodat kolommen en plaatjes geen regels samenvoegen. Donkere tekst op licht en lichte tekst op donker tellen allebei. Elke regel stemt: +1 als (boven − onder)/(boven + onder) > 0,2, −1 als < −0,2. Beslist bij een netto-uitslag van minstens 6 stemmen én minstens 25 % van de gemeten regels; anders onbeslist. (De eerste versie telde alle inkt bij elkaar op, met drempel 1,5; zie §11.15 waarom dat is vervangen.) Een onbesliste kant volgt de andere kant van hetzelfde vel (een vel dat op zijn kop ingaat, heeft beide kanten op zijn kop); is geen van beide duidelijk, dan beslist `AIRSCAP_IX1500_ROTATE`.
+
+**Gemeten op de twee pagina's** (al bijgesneden):
+
+| Kant | Zoals gescand | Na 180° |
+|---|---|---|
+| Voorkant, veel tekst | 0,51 (66 regels) → op zijn kop | 1,81 → rechtop |
+| Omslag, foto | 0,75 (35 regels) → onbeslist | 1,51 |
+
+De omslag volgt de voorkant en komt dus ook rechtop. **Onzeker:** getest op één vel echt papier en synthetische pagina's. Alleen 180°, niet 90°/270°. Niet-Latijns schrift en pagina's zonder tekst blijven onbeslist. Standaard uit: `AIRSCAP_IX1500_AUTOROTATE=true`.
+
+### 11.15 Eerste praktijkproef draaien en bijsnijden (2 december 2026)
+
+Twee scans van de gebruiker (A4, dubbelzijdig, 600 dpi). Alleen de verwerkte PDF's waren beschikbaar, niet de ruwe pagina's.
+
+**Draaien.** Een ingevuld formulier (BENU-gezondheidscheck: balken met witte tekst, invulvakjes, een zwarte kolom met witte rondjes) lag op zijn kop. De opgetelde verhouding was 0,86: onbeslist, dus niet gedraaid. Symmetrische vormen (vakjes, rondjes) trekken het totaal naar 1. Per regel stemmen werkt wel: −53 bij 117 regels (na 180°: +53). Opnieuw gemeten met stemmen:
+
+| Pagina | Stemmen / regels | Uitslag |
+|---|---|---|
+| BENU-formulier, op zijn kop | −53 / 117 | op zijn kop ✓ |
+| Folder voorkant, op zijn kop (§11.14) | −35 / 66 | op zijn kop ✓ |
+| Folder omslag | −7 / 35 | onbeslist, volgt voorkant ✓ |
+| a.s.r.-formulier, rechtop (half bijgesneden) | +6 / 17 | rechtop ✓ |
+
+**Bijsnijden ging fout** bij beide vellen: van het a.s.r.-formulier bleef alleen de rechterhelft over (2044 × 3104 px), de achterkant kwam breder dan A4 en te laag binnen (5076 × 3668), en de bijna lege achterkant van het BENU-formulier (doorschijnende inkt) werd als liggend stuk van 4240 × 3240 afgeleverd en niet als leeg weggelaten. Oorzaak **onbekend**: zonder de ruwe pagina's niet na te gaan. Daarom nu `AIRSCAP_IX1500_RAW_DIR` (ruwe pagina's bewaren) en een debugregel "iX1500 crop" met het gevonden kader.
+
+**Herhaald met debuglog (a.s.r.-vel):** kader voorkant (2808,3412)–(4856,7128), alleen het rechteronderkwart; achterkant (4,128)–(5068,2508), alleen de bovenste derde. De linkerrand gaf bij rechtzetten −5,6° (verworpen), en maar 931 randrijen (BENU-vel: 1753). In de afgeleverde pagina's is het papier zelf 237–244 helder: nauwelijks lichter dan de achtergrond van de scanner (~237). **Waarschijnlijke oorzaak:** gebroken wit papier geeft een vlekkerige papierkaart, en de langste aaneengesloten strook wint. Nog niet bevestigd met de ruwe pagina's.
+
+**Vangnet:** blokjes die duidelijk donkerder zijn dan de achtergrond (≥ 70 niveaus) buiten het kader (met een marge van 2 % voor de schaduw van de rand) betekenen dat het kader print afsnijdt; dan wordt niet bijgesneden. Een synthetische pagina die dit nabootst, gaf met de oude code een kader van alleen de rechterkant; met het vangnet blijft de hele pagina staan.
+
+**Ruwe pagina's (BENU-vel, lege kant voor, 2 december avond).** Voorkant: papier 248–250, achtergrond 237. Over de breedte van het vel lopen grijze banden van 241–246 waar de zwarte balken van de andere kant doorschijnen. Die vallen onder de papierdrempel (245), dus de papierkaart valt in stroken uiteen; de langste strook (onderste 44 %) won. **Oorzaak bevestigd.** Het vangnet van hierboven greep in eerste instantie ook in: de donkere schaduwlijn aan de onderrand van het papier viel buiten het te korte kader.
+
+**Aanpassing:** de langste strook is de kern; stroken van minstens 2 % die minder dan 10 % ervan af liggen, worden erbij genomen. Op de ruwe voorkant geeft dat (140,128)–(5088,7136), het hele A4-vel; de achterkant blijft (128,140)–(5072,7164). Een smalle stofstreep in de achtergrond (< 2 %) telt niet mee.
+
+**Lege voorkant:** de lege-paginacheck gold alleen voor achterkanten. Bij een vel dat andersom ingaat, staat de lege kant voor. De check geldt nu voor beide kanten; deze voorkant meet 1,8·10⁻⁶ inkt en valt weg.
+
+**Na de aanpassing (20:26, BENU-vel, lege kant voor):** lege kant (136,124)–(5084,7140), heel A4, als leeg weggelaten; formulierkant heel A4, als op zijn kop herkend (−48 / 120) en gedraaid. Eén pagina in Paperless, rechtop. ✓
+
+**a.s.r.-vel (20:32), ruwe pagina's.** Het papier is gebroken wit en gekreukt: 240–244 tegen een achtergrond van 237–238. De papierkaart van de tekstkant vond alleen de rechterkant; het vangnet zag 66 675 donkere blokjes buiten dat kader en sneed niet bij (pagina met grijze randen). De hartjeskant (zelfde vel, iets lichter papier) gaf wel een goed kader (124,128)–(5068,7144). Beide kanten waren rechtop; de tekstkant bleef onbeslist (49 / 210, onder 25 %), de hartjeskant +11 / 11, dus niets gedraaid. ✓
+
+**Aanpassing:** kan een kant geen kader vinden, dan neemt die het kader van de andere kant van het vel over, links-rechts gespiegeld (hetzelfde vel, van de andere kant gezien) en 16 pixels naar binnen (de twee sensoren liggen een paar pixels uit elkaar), maar alleen als er geen print buiten valt. Op de ruwe tekstkant: (172,144)–(5084,7128), 4912 × 6984 px.
+
+**a.s.r.-vel opnieuw (20:48, op zijn kop ingevoerd):** draaien goed (tekstkant −62 / 228, hartjeskant −9 / 11, beide gedraaid), maar nu vonden béíde kanten geen kader (vangnet), dus ook lenen kon niet: twee pagina's met grijze randen.
+
+**Randen in plaats van helderheid (`edgebox.go`).** Op de ruwe pagina's is elke rand van het papier duidelijk, los van hoe helder het papier is: links en rechts een schaduw (tot ~25 niveaus onder de achtergrond) met daarna een scherpe stijging naar het papier; onder een zeer donkere lijn (85–120); boven een lichte band (tot 255). Profielen zijn medianen over de middelste 80 %, elke rand wordt van buiten naar binnen gezocht en de eerste stijging na de schaduw telt (zo wordt een zwarte balk op een formulier niet voor de schaduw aangezien). EdgeBox gaat nu voor; de helderheidskaart is de terugval (bijv. donker papier, waar de rand niet boven de schaduw uitkomt); daarna lenen van de andere kant.
+
+| Ruwe pagina | Helderheid | Randen |
+|---|---|---|
+| BENU lege kant | (140,128)–(5088,7136) | (140,124)–(5084,7140) |
+| BENU formulier | (128,140)–(5072,7164) | (124,128)–(5068,7144) |
+| a.s.r. hartje | (4,128)–(5068,7144)* | (124,124)–(5064,7148) |
+| a.s.r. tekst | niet gevonden | (144,112)–(5084,7144) |
+
+\* zonder rechtzetten. Alle vier kanten komen nu uit op ~4944 × 7020 px (A4 op 600 dpi).

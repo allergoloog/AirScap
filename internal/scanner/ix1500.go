@@ -22,6 +22,13 @@ var (
 	// IX1500Rotate180 turns pages by 180°. ScanSnack saw upside-down pages;
 	// in the first AirScap test the pages came upright, so it is off by default.
 	IX1500Rotate180 = false
+	// IX1500AutoRotate turns pages whose text is upside down (180° only).
+	// Off by default; set from AIRSCAP_IX1500_AUTOROTATE.
+	IX1500AutoRotate = false
+	// IX1500RawDir, when set, keeps each page as the scanner sent it there
+	// (for tuning cropping and turning). Off by default: scans can be
+	// private. Set from AIRSCAP_IX1500_RAW_DIR.
+	IX1500RawDir = ""
 	// IX1500Crop crops pages to the paper (the scanner sends the whole scan area).
 	IX1500Crop = true
 	// IX1500Deskew straightens pages that went in crooked (before cropping).
@@ -164,21 +171,35 @@ func (s *Scanner) scanSSNR(cfg vens.ScanConfig, onPage func(vens.Page)) ([]vens.
 	var pages []vens.Page
 	sheet := 0
 	err := s.ix.Scan(st, func(sh ssnr.Sheet) error {
-		for side, img := range [][]byte{sh.Front, sh.Back} {
+		sides := [][]byte{sh.Front, sh.Back}
+		for i, img := range sides {
+			if len(img) > 0 {
+				sides[i] = ssnr.FixJPEGHeight(img, int(sh.Info.Height))
+				keepRaw(sides[i], sheet, i)
+			}
+		}
+		// Both sides at once: with auto-rotation an unclear side follows the
+		// other side of the sheet.
+		processed := ssnr.ProcessSheet(sides, ssnr.PageOptions{Crop: IX1500Crop, Deskew: IX1500Deskew, Gray: gray,
+			Rotate180: IX1500Rotate180, AutoRotate: IX1500AutoRotate, DPI: st.DPI, Quality: 90})
+		for side, img := range sides {
 			if len(img) == 0 {
 				continue
 			}
-			img = ssnr.FixJPEGHeight(img, int(sh.Info.Height))
-			out, w, h, err := ssnr.ProcessPage(img, ssnr.PageOptions{Crop: IX1500Crop, Deskew: IX1500Deskew, Gray: gray, Rotate180: IX1500Rotate180, Quality: 90})
-			if err != nil {
-				slog.Warn("could not process page, keeping it as delivered", "err", err)
+			pp := processed[side]
+			out, w, h := pp.JPEG, pp.Width, pp.Height
+			if pp.Err != nil {
+				slog.Warn("could not process page, keeping it as delivered", "err", pp.Err)
 				out, w, h = img, 0, 0
 			}
-			if side == 1 && cfg.BlankPageRemoval {
+			// Both sides: a sheet fed the wrong way round has its blank side
+			// in front (seen live), and ScanSnap Home drops blank pages on
+			// either side too.
+			if cfg.BlankPageRemoval {
 				blank, ink := ssnr.IsBlankJPEG(out, st.DPI)
-				slog.Debug("iX1500 reverse side", "sheet", sheet, "ink_fraction", ink, "blank", blank)
+				slog.Debug("iX1500 blank check", "sheet", sheet, "side", side, "ink_fraction", ink, "blank", blank)
 				if blank {
-					slog.Info("dropping blank reverse side", "sheet", sheet, "ink_fraction", ink)
+					slog.Info("dropping blank page", "sheet", sheet, "side", side, "ink_fraction", ink)
 					continue
 				}
 			}
@@ -213,4 +234,21 @@ func (s *Scanner) adfStatusSSNR() (*vens.ADFStatus, error) {
 		return nil, errors.New("no status from the iX1500 yet")
 	}
 	return &vens.ADFStatus{HasPaper: !ssnr.FeederEmpty(c2)}, nil
+}
+
+// keepRaw saves a page as delivered by the scanner in IX1500RawDir.
+func keepRaw(b []byte, sheet, side int) {
+	if IX1500RawDir == "" {
+		return
+	}
+	if err := os.MkdirAll(IX1500RawDir, 0o700); err != nil {
+		slog.Warn("could not create raw page folder", "dir", IX1500RawDir, "err", err)
+		return
+	}
+	name := fmt.Sprintf("%s-sheet%02d-%s.jpg", time.Now().Format("20060102-150405"), sheet+1, [2]string{"front", "back"}[side])
+	if err := os.WriteFile(filepath.Join(IX1500RawDir, name), b, 0o600); err != nil {
+		slog.Warn("could not keep raw page", "err", err)
+		return
+	}
+	slog.Info("raw page kept", "file", name)
 }

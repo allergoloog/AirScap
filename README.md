@@ -180,7 +180,7 @@ Then put paper in and press Scan on the touch panel: AirScap scans and saves the
 | Connect with an own identity (empty user list) | tested |
 | Connect with the ScanSnap Home user | tested |
 | Scan from the touch panel to Paperless-ngx (color, 300 dpi, duplex, several sheets) | tested |
-| Drop blank reverse sides, crop to the paper, straighten crooked pages | tested |
+| Drop blank pages, crop to the paper, straighten crooked pages | tested |
 | Scan preview in the web UI | tested |
 | Own user "AirScap" on a scanner that has users (claim) | implemented, tested against a simulated scanner only |
 | Gray, black and white | implemented (AirScap converts the pages), not yet tested on the device |
@@ -192,7 +192,7 @@ Notes:
 - After a rejected connection AirScap does not retry automatically, because repeated attempts can keep the scanner busy until it is switched off. Restart AirScap to try again.
 - Pages arrive upright with the usual way of loading; `AIRSCAP_IX1500_ROTATE=180` turns them around if needed.
 - Resolutions: 150, 300 and 600 dpi (600 dpi colour follows a ScanSnack capture; gray at 300 and 600 dpi is scanned in colour and converted). 600 dpi colour needs a few hundred MB of memory per page while straightening.
-- With duplex, blank reverse sides are dropped when blank page removal is on (the default).
+- With duplex, blank pages (front or back) are dropped when blank page removal is on (the default).
 
 The command sequences follow [ScanSnack](https://github.com/elte0/scansnack) (MIT), which documented and tested them on a real iX1500; AirScap's Go code is an independent implementation. Some findings (unicast-only discovery, the meaning of RESERVE -4, blank reverse sides) come from the protocol notes of [panelbeater](https://github.com/appositeit/panelbeater); no code was taken from it. Research notes (Dutch): [docs/ix1500-onderzoek.md](docs/ix1500-onderzoek.md).
 
@@ -229,6 +229,8 @@ Scanner discovery and startup settings are configured via environment variables.
 | `AIRSCAP_HOST_ID` / `AIRSCAP_USER_ID` | &mdash; | iX1500: use an existing scanner user instead (e.g. ScanSnap Home's) | |
 | `AIRSCAP_IX1500_CROP` | `true` | iX1500: crop pages to the paper | |
 | `AIRSCAP_IX1500_DESKEW` | `true` | iX1500: straighten pages that went in crooked | |
+| `AIRSCAP_IX1500_RAW_DIR` | &mdash; | iX1500: keep every page as the scanner sent it in this folder (for diagnosing cropping and turning; scans can be private) | |
+| `AIRSCAP_IX1500_AUTOROTATE` | `false` | iX1500: turn pages whose text is upside down (180° only; a side without enough text follows the other side of the sheet) | |
 | `AIRSCAP_IX1500_ROTATE` | `0` | iX1500: `180` turns pages around | |
 
 \* If you have changed the default password, specify the password you set. Use one or the other.

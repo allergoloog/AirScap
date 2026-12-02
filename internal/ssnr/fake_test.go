@@ -515,3 +515,158 @@ func TestClaimPayloadReplacesInPlace(t *testing.T) {
 		t.Error("reply without conn_user accepted")
 	}
 }
+
+// Off-white paper, hardly brighter than the background, with an uneven
+// tint: the paper map is patchy. Whatever PaperBox decides, it must not cut
+// off print (seen live: a quarter of a page kept).
+func TestPaperBoxKeepsPrint(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 640, 760))
+	paper := image.Rect(20, 10, 620, 760)
+	text := image.Rect(60, 60, 580, 720)
+	for y := 0; y < 760; y++ {
+		for x := 0; x < 640; x++ {
+			v := 237 + (x*7+y*13)%3 - 1 // background with a little noise
+			p := image.Pt(x, y)
+			if p.In(paper) {
+				v = 239
+				if x > 400 && y > 380 { // one part of the sheet a bit brighter
+					v = 248
+				}
+				if p.In(text) && y%24 < 3 && (x/40)%4 != 3 {
+					v = 30 // text lines
+				}
+			}
+			img.Pix[y*img.Stride+x] = uint8(v)
+		}
+	}
+	box, ok := PaperBox(img)
+	if ok && !text.In(box) {
+		t.Errorf("box %v cuts off print in %v", box, text)
+	}
+}
+
+// A profile as measured live on a nearly blank side with show-through: the
+// paper is split into runs by grey bands, and the last run is short. All of
+// it is paper; background stays out, and a narrow dust streak does not
+// count.
+func TestSpanFracJoinsSplitPaper(t *testing.T) {
+	f := make([]float64, 1828)
+	set := func(lo, hi int, v float64) {
+		for i := lo; i < hi; i++ {
+			f[i] = v
+		}
+	}
+	set(33, 800, 0.9)    // paper
+	set(800, 860, 0.1)   // show-through band
+	set(860, 1600, 0.9)  // paper
+	set(1600, 1640, 0.1) // band
+	set(1640, 1785, 0.9) // short last run
+	lo, hi, ok := spanFrac(f)
+	if !ok || lo != 33 || hi != 1785 {
+		t.Errorf("span %d-%d %v, want 33-1785", lo, hi, ok)
+	}
+
+	g := make([]float64, 1306)
+	set2 := func(lo, hi int, v float64) {
+		for i := lo; i < hi; i++ {
+			g[i] = v
+		}
+	}
+	set2(35, 1272, 0.9)   // paper
+	set2(1300, 1304, 0.9) // dust streak in the background
+	lo, hi, ok = spanFrac(g)
+	if !ok || lo != 35 || hi != 1272 {
+		t.Errorf("span %d-%d %v, want 35-1272 (dust ignored)", lo, hi, ok)
+	}
+}
+
+func TestMirroredBox(t *testing.T) {
+	scan := image.Rect(0, 0, 5224, 7312)
+	m, ok := mirroredBox(image.Rect(124, 128, 5068, 7144), scan, scan)
+	if !ok || m != image.Rect(172, 144, 5084, 7128) {
+		t.Errorf("mirrored %v %v", m, ok)
+	}
+	if _, ok := mirroredBox(image.Rect(124, 128, 5068, 7144), scan, image.Rect(0, 0, 2612, 7312)); ok {
+		t.Error("different scan widths accepted")
+	}
+}
+
+// Front on off-white paper (hardly brighter than the background, print up to
+// the edges), back on white paper: the front borrows the back's box.
+func TestCropSheetBorrowsBox(t *testing.T) {
+	const w, h = 640, 760
+	page := func(paper image.Rectangle, v uint8, print bool) *image.Gray {
+		img := image.NewGray(image.Rect(0, 0, w, h))
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				c := uint8(238)
+				if image.Pt(x, y).In(paper) {
+					c = v
+					if print && y%16 < 3 && x > paper.Min.X+8 && x < paper.Max.X-8 && (x/30)%3 != 2 {
+						c = 30
+					}
+				}
+				img.Pix[y*img.Stride+x] = c
+			}
+		}
+		return img
+	}
+	backPaper := image.Rect(60, 20, 620, 740)
+	frontPaper := image.Rect(20, 20, 580, 740) // the same sheet, mirrored
+	imgs := []image.Image{page(frontPaper, 240, true), page(backPaper, 252, false)}
+	cropSheet(imgs)
+	got := imgs[0].Bounds()
+	if !got.In(frontPaper) || got.Dx() < frontPaper.Dx()-60 || got.Dy() < frontPaper.Dy()-60 {
+		t.Errorf("front cropped to %v, paper %v", got, frontPaper)
+	}
+}
+
+// A sheet as the iX1500 shows it: background 237, a shadow left and right
+// of the paper, a dark line below it and a bright band at its top; the
+// paper itself (241) is hardly brighter than the background.
+func TestEdgeBox(t *testing.T) {
+	const w, h = 1306, 1828
+	img := image.NewGray(image.Rect(0, 0, w, h))
+	paper := image.Rect(140, 120, 1160, 1780)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			v := 237
+			switch {
+			case image.Pt(x, y).In(paper):
+				v = 241
+				if y < paper.Min.Y+12 {
+					v = 254 // bright band at the top
+				}
+				if y > paper.Min.Y+20 && y%30 < 3 && x > 200 && x < 1100 && (x/40)%4 != 3 {
+					v = 30 // print
+				}
+				if x > 1050 && x < 1100 && y > 300 && y < 1500 {
+					v = 40 // a black bar near the right edge
+				}
+			case x >= paper.Min.X-20 && x < paper.Min.X && y >= paper.Min.Y && y < paper.Max.Y:
+				v = 237 - (x-(paper.Min.X-20))*2 // shadow darkening towards the paper
+			case x >= paper.Max.X && x < paper.Max.X+20 && y >= paper.Min.Y && y < paper.Max.Y:
+				v = 237 - (paper.Max.X+20-x)*2
+			case y >= paper.Max.Y && y < paper.Max.Y+5 && x >= paper.Min.X && x < paper.Max.X:
+				v = 90 // dark line below the paper
+			}
+			img.Pix[y*img.Stride+x] = uint8(v)
+		}
+	}
+	// The image is "reduced" by cropScale inside EdgeBox; scale it up.
+	big := image.NewGray(image.Rect(0, 0, w*cropScale, h*cropScale))
+	for y := 0; y < h*cropScale; y++ {
+		for x := 0; x < w*cropScale; x++ {
+			big.Pix[y*big.Stride+x] = img.Pix[(y/cropScale)*img.Stride+x/cropScale]
+		}
+	}
+	box, ok := EdgeBox(big)
+	want := image.Rect(paper.Min.X*cropScale, paper.Min.Y*cropScale, paper.Max.X*cropScale, paper.Max.Y*cropScale)
+	if !ok || abs(box.Min.X-want.Min.X) > 12 || abs(box.Max.X-want.Max.X) > 12 ||
+		abs(box.Min.Y-want.Min.Y) > 12 || abs(box.Max.Y-want.Max.Y) > 12 {
+		t.Errorf("edge box %v %v, paper %v", box, ok, want)
+	}
+	if !box.In(want) {
+		t.Errorf("edge box %v reaches outside the paper %v", box, want)
+	}
+}
