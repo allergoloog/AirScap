@@ -638,3 +638,15 @@ Twee scans van de gebruiker (A4, dubbelzijdig, 600 dpi). Alleen de verwerkte PDF
 | a.s.r. tekst | niet gevonden | (144,112)–(5084,7144) |
 
 \* zonder rechtzetten. Alle vier kanten komen nu uit op ~4944 × 7020 px (A4 op 600 dpi).
+
+### 11.16 Uitnodiging met gestreepte rand (2 december 2026)
+
+**Gezien.** Een uitnodiging (wit papier, gekleurde gestreepte rand vlak binnen de papierrand) kwam als één pagina in Paperless: de lege achterkant met vouw is weggelaten (§11.15-fix werkt live). Maar de pagina was 2608 × 3680 px op 300 dpi, groter dan A4: niet bijgesneden, grijze scannerachtergrond aan alle kanten.
+
+**Oorzaak (gemeten op de uitvoer, de ruwe pagina's waren er niet).** Links en rechts is de schaduw maar ~10 niveaus donkerder dan de achtergrond (237 → 226), minder dan de 12 die `shadowEdge` eiste. De rand (~150) erachter was donker genoeg om als "schaduw" te gelden, en het eerste stijgpunt lag pas voorbij de rand, of er werd niets gevonden. De helderheidskaart faalde ook (papier 247–249 tegen 237).
+
+**Aanpassing.** Links en rechts zoekt `EdgeBox` niet meer naar de schaduw maar naar de stijging naar het papier: de eerste kolom die duidelijk lichter is dan de achtergrond (achtergrond + max(4, (p90 − achtergrond)/2)), nadat eerst achtergrond gezien is (de buitenste kolommen zijn op sommige pagina's lichter). Komt er eerst iets veel donkerders dan een schaduw (> 60 onder de achtergrond: drukwerk), dan faalt `EdgeBox` en neemt de helderheidskaart het over. Onder en boven ongewijzigd.
+
+Nieuw in `cropSheet`: is het kader van de ene kant duidelijk kleiner (> 3 % in breedte of hoogte) dan dat van de andere, dan neemt die kant het gespiegelde kader van de andere over, als het past (`boxFits`). Dat vangt een vouw die als onderlijn wordt gezien.
+
+**Getest** op alle ruwe pagina's van vandaag: kaders binnen 4 px van de vorige versie; het BENU-vel van 20:20 (raw2), waar `EdgeBox` eerst faalde, geeft nu A4 op beide kanten. Op de uitnodiging (300 dpi uitvoer): (84,64)–(2548,3576), 2464 × 3512 = A4. Synthetische test `TestEdgeBox/border`: faalt op de oude code, slaagt nu.

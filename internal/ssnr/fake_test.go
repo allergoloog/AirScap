@@ -625,9 +625,21 @@ func TestCropSheetBorrowsBox(t *testing.T) {
 // of the paper, a dark line below it and a bright band at its top; the
 // paper itself (241) is hardly brighter than the background.
 func TestEdgeBox(t *testing.T) {
+	t.Run("plain", func(t *testing.T) { testEdgeBox(t, false) })
+	// A dark, patterned border just inside the paper's edge (an
+	// invitation with a striped frame) and a shadow too faint to find
+	// once left the scanner background in the crop.
+	t.Run("border", func(t *testing.T) { testEdgeBox(t, true) })
+}
+
+func testEdgeBox(t *testing.T, border bool) {
 	const w, h = 1306, 1828
 	img := image.NewGray(image.Rect(0, 0, w, h))
 	paper := image.Rect(140, 120, 1160, 1780)
+	shadow := 2
+	if border {
+		shadow = 0 // and hardly any shadow, as on that scan
+	}
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			v := 237
@@ -643,10 +655,14 @@ func TestEdgeBox(t *testing.T) {
 				if x > 1050 && x < 1100 && y > 300 && y < 1500 {
 					v = 40 // a black bar near the right edge
 				}
+				in := min(x-paper.Min.X, paper.Max.X-1-x, y-paper.Min.Y, paper.Max.Y-1-y)
+				if border && in >= 8 && in < 40 {
+					v = 150 + 60*((x+y)/16%2) // striped frame
+				}
 			case x >= paper.Min.X-20 && x < paper.Min.X && y >= paper.Min.Y && y < paper.Max.Y:
-				v = 237 - (x-(paper.Min.X-20))*2 // shadow darkening towards the paper
+				v = 237 - (x-(paper.Min.X-20))*shadow // shadow darkening towards the paper
 			case x >= paper.Max.X && x < paper.Max.X+20 && y >= paper.Min.Y && y < paper.Max.Y:
-				v = 237 - (paper.Max.X+20-x)*2
+				v = 237 - (paper.Max.X+20-x)*shadow
 			case y >= paper.Max.Y && y < paper.Max.Y+5 && x >= paper.Min.X && x < paper.Max.X:
 				v = 90 // dark line below the paper
 			}
