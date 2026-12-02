@@ -242,7 +242,7 @@ func PaperBox(src image.Image) (image.Rectangle, bool) {
 	// on off-white paper, about as bright as the background, where only a
 	// quarter of the page was kept). Then better not crop at all.
 	if n, limit := inkOutside(pm, box.Min.X/cropScale, box.Min.Y/cropScale, box.Max.X/cropScale, box.Max.Y/cropScale); n > limit {
-		slog.Debug("iX1500 crop rejected: print outside the paper box", "dark_blocks", n, "limit", limit,
+		slog.Debug("iX1500 crop rejected: print outside the paper box", "box", box, "dark_blocks", n, "limit", limit,
 			"background", pm.bg, "paper_above", pm.hi, "paper_below", pm.lo)
 		return image.Rectangle{}, false
 	}

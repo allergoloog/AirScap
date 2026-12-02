@@ -544,3 +544,38 @@ func TestPaperBoxKeepsPrint(t *testing.T) {
 		t.Errorf("box %v cuts off print in %v", box, text)
 	}
 }
+
+// A profile as measured live on a nearly blank side with show-through: the
+// paper is split into runs by grey bands, and the last run is short. All of
+// it is paper; background stays out, and a narrow dust streak does not
+// count.
+func TestSpanFracJoinsSplitPaper(t *testing.T) {
+	f := make([]float64, 1828)
+	set := func(lo, hi int, v float64) {
+		for i := lo; i < hi; i++ {
+			f[i] = v
+		}
+	}
+	set(33, 800, 0.9)    // paper
+	set(800, 860, 0.1)   // show-through band
+	set(860, 1600, 0.9)  // paper
+	set(1600, 1640, 0.1) // band
+	set(1640, 1785, 0.9) // short last run
+	lo, hi, ok := spanFrac(f)
+	if !ok || lo != 33 || hi != 1785 {
+		t.Errorf("span %d-%d %v, want 33-1785", lo, hi, ok)
+	}
+
+	g := make([]float64, 1306)
+	set2 := func(lo, hi int, v float64) {
+		for i := lo; i < hi; i++ {
+			g[i] = v
+		}
+	}
+	set2(35, 1272, 0.9)   // paper
+	set2(1300, 1304, 0.9) // dust streak in the background
+	lo, hi, ok = spanFrac(g)
+	if !ok || lo != 35 || hi != 1272 {
+		t.Errorf("span %d-%d %v, want 35-1272 (dust ignored)", lo, hi, ok)
+	}
+}
