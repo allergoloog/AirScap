@@ -183,6 +183,24 @@ func cropSheet(imgs []image.Image) {
 		}
 		slog.Debug("iX1500 crop", "side", i, "found", found[i], "method", method, "box", boxes[i], "scan", img.Bounds())
 	}
+	// Both sides of a sheet have the same size. A box clearly smaller
+	// than the other side's stopped at a fold or a printed line: take
+	// the other side's box if it fits.
+	for i, img := range imgs {
+		for j, other := range imgs {
+			if j == i || img == nil || other == nil || !found[i] || !found[j] {
+				continue
+			}
+			a, b := boxes[i], boxes[j]
+			if a.Dx()*100 >= b.Dx()*97 && a.Dy()*100 >= b.Dy()*97 {
+				continue
+			}
+			if box, ok := mirroredBox(b, other.Bounds(), img.Bounds()); ok && boxFits(img, box) {
+				slog.Debug("iX1500 crop: box smaller than the other side's", "side", i, "box", a, "other", box)
+				boxes[i] = box
+			}
+		}
+	}
 	for i, img := range imgs {
 		if img == nil || found[i] {
 			continue
