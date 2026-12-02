@@ -237,8 +237,43 @@ func PaperBox(src image.Image) (image.Rectangle, bool) {
 	if box.Dx() <= 0 || box.Dy() <= 0 {
 		return image.Rectangle{}, false
 	}
+	// Safety net: the scanner background has no print. Clearly dark marks
+	// outside the box mean the box cuts off part of the document (seen live
+	// on off-white paper, about as bright as the background, where only a
+	// quarter of the page was kept). Then better not crop at all.
+	if n, limit := inkOutside(pm, box.Min.X/cropScale, box.Min.Y/cropScale, box.Max.X/cropScale, box.Max.Y/cropScale); n > limit {
+		slog.Debug("iX1500 crop rejected: print outside the paper box", "dark_blocks", n, "limit", limit,
+			"background", pm.bg, "paper_above", pm.hi, "paper_below", pm.lo)
+		return image.Rectangle{}, false
+	}
 	return box.Add(r.Min), true
 }
+
+// inkOutside counts reduced blocks that look like print (clearly darker
+// than the background) outside the box [x0,x1)×[y0,y1), leaving a margin
+// around the box for the shadow of the paper edge. limit allows for some
+// dust.
+func inkOutside(pm paperMap, x0, y0, x1, y1 int) (n, limit int) {
+	mx, my := max(2, pm.sw/50), max(2, pm.sh/50)
+	dark := pm.bg - cropInkDelta
+	outside := 0
+	for y := 0; y < pm.sh; y++ {
+		for x := 0; x < pm.sw; x++ {
+			if x >= x0-mx && x < x1+mx && y >= y0-my && y < y1+my {
+				continue
+			}
+			outside++
+			if int(pm.small[y*pm.sw+x]) < dark {
+				n++
+			}
+		}
+	}
+	return n, max(20, outside/2000)
+}
+
+// cropInkDelta: a reduced block this much darker than the background counts
+// as print.
+const cropInkDelta = 70
 
 func percentile(hist []int, n int) int {
 	target := int(cropPercentile * float64(n))
