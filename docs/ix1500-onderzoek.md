@@ -625,3 +625,16 @@ Twee scans van de gebruiker (A4, dubbelzijdig, 600 dpi). Alleen de verwerkte PDF
 **a.s.r.-vel (20:32), ruwe pagina's.** Het papier is gebroken wit en gekreukt: 240–244 tegen een achtergrond van 237–238. De papierkaart van de tekstkant vond alleen de rechterkant; het vangnet zag 66 675 donkere blokjes buiten dat kader en sneed niet bij (pagina met grijze randen). De hartjeskant (zelfde vel, iets lichter papier) gaf wel een goed kader (124,128)–(5068,7144). Beide kanten waren rechtop; de tekstkant bleef onbeslist (49 / 210, onder 25 %), de hartjeskant +11 / 11, dus niets gedraaid. ✓
 
 **Aanpassing:** kan een kant geen kader vinden, dan neemt die het kader van de andere kant van het vel over, links-rechts gespiegeld (hetzelfde vel, van de andere kant gezien) en 16 pixels naar binnen (de twee sensoren liggen een paar pixels uit elkaar), maar alleen als er geen print buiten valt. Op de ruwe tekstkant: (172,144)–(5084,7128), 4912 × 6984 px.
+
+**a.s.r.-vel opnieuw (20:48, op zijn kop ingevoerd):** draaien goed (tekstkant −62 / 228, hartjeskant −9 / 11, beide gedraaid), maar nu vonden béíde kanten geen kader (vangnet), dus ook lenen kon niet: twee pagina's met grijze randen.
+
+**Randen in plaats van helderheid (`edgebox.go`).** Op de ruwe pagina's is elke rand van het papier duidelijk, los van hoe helder het papier is: links en rechts een schaduw (tot ~25 niveaus onder de achtergrond) met daarna een scherpe stijging naar het papier; onder een zeer donkere lijn (85–120); boven een lichte band (tot 255). Profielen zijn medianen over de middelste 80 %, elke rand wordt van buiten naar binnen gezocht en de eerste stijging na de schaduw telt (zo wordt een zwarte balk op een formulier niet voor de schaduw aangezien). EdgeBox gaat nu voor; de helderheidskaart is de terugval (bijv. donker papier, waar de rand niet boven de schaduw uitkomt); daarna lenen van de andere kant.
+
+| Ruwe pagina | Helderheid | Randen |
+|---|---|---|
+| BENU lege kant | (140,128)–(5088,7136) | (140,124)–(5084,7140) |
+| BENU formulier | (128,140)–(5072,7164) | (124,128)–(5068,7144) |
+| a.s.r. hartje | (4,128)–(5068,7144)* | (124,124)–(5064,7148) |
+| a.s.r. tekst | niet gevonden | (144,112)–(5084,7144) |
+
+\* zonder rechtzetten. Alle vier kanten komen nu uit op ~4944 × 7020 px (A4 op 600 dpi).

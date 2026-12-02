@@ -620,3 +620,53 @@ func TestCropSheetBorrowsBox(t *testing.T) {
 		t.Errorf("front cropped to %v, paper %v", got, frontPaper)
 	}
 }
+
+// A sheet as the iX1500 shows it: background 237, a shadow left and right
+// of the paper, a dark line below it and a bright band at its top; the
+// paper itself (241) is hardly brighter than the background.
+func TestEdgeBox(t *testing.T) {
+	const w, h = 1306, 1828
+	img := image.NewGray(image.Rect(0, 0, w, h))
+	paper := image.Rect(140, 120, 1160, 1780)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			v := 237
+			switch {
+			case image.Pt(x, y).In(paper):
+				v = 241
+				if y < paper.Min.Y+12 {
+					v = 254 // bright band at the top
+				}
+				if y > paper.Min.Y+20 && y%30 < 3 && x > 200 && x < 1100 && (x/40)%4 != 3 {
+					v = 30 // print
+				}
+				if x > 1050 && x < 1100 && y > 300 && y < 1500 {
+					v = 40 // a black bar near the right edge
+				}
+			case x >= paper.Min.X-20 && x < paper.Min.X && y >= paper.Min.Y && y < paper.Max.Y:
+				v = 237 - (x-(paper.Min.X-20))*2 // shadow darkening towards the paper
+			case x >= paper.Max.X && x < paper.Max.X+20 && y >= paper.Min.Y && y < paper.Max.Y:
+				v = 237 - (paper.Max.X+20-x)*2
+			case y >= paper.Max.Y && y < paper.Max.Y+5 && x >= paper.Min.X && x < paper.Max.X:
+				v = 90 // dark line below the paper
+			}
+			img.Pix[y*img.Stride+x] = uint8(v)
+		}
+	}
+	// The image is "reduced" by cropScale inside EdgeBox; scale it up.
+	big := image.NewGray(image.Rect(0, 0, w*cropScale, h*cropScale))
+	for y := 0; y < h*cropScale; y++ {
+		for x := 0; x < w*cropScale; x++ {
+			big.Pix[y*big.Stride+x] = img.Pix[(y/cropScale)*img.Stride+x/cropScale]
+		}
+	}
+	box, ok := EdgeBox(big)
+	want := image.Rect(paper.Min.X*cropScale, paper.Min.Y*cropScale, paper.Max.X*cropScale, paper.Max.Y*cropScale)
+	if !ok || abs(box.Min.X-want.Min.X) > 12 || abs(box.Max.X-want.Max.X) > 12 ||
+		abs(box.Min.Y-want.Min.Y) > 12 || abs(box.Max.Y-want.Max.Y) > 12 {
+		t.Errorf("edge box %v %v, paper %v", box, ok, want)
+	}
+	if !box.In(want) {
+		t.Errorf("edge box %v reaches outside the paper %v", box, want)
+	}
+}
