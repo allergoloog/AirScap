@@ -84,7 +84,7 @@ docker run -d --name airscap --network host --restart unless-stopped \
   ghcr.io/allergoloog/airscap:latest
 ```
 
-Host networking is required (UDP discovery, button notifications and mDNS). A ready-made stack is in [docker-compose.yml](docker-compose.yml); [PORTAINER.md](PORTAINER.md) explains it step by step (Dutch). Keep AirScap on your LAN: the web UI has a login, but the AirScan endpoint has none.
+Host networking is required (UDP discovery, button notifications and mDNS). The container runs as uid/gid 10001; with the stack, set `PUID`/`PGID` to the owner of your data and scans folders instead (see `ls -ln`), or give the folders to 10001. A ready-made stack is in [docker-compose.yml](docker-compose.yml); [PORTAINER.md](PORTAINER.md) explains it step by step (Dutch). Keep AirScap on your LAN: the web UI has a login, but the AirScan endpoint has none.
 
 ### From Release (Debian/Ubuntu)
 

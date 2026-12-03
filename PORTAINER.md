@@ -35,6 +35,7 @@ Vul onder **Environment variables** in:
 | `SCANNER_PASSWORD` | | Alleen invullen als je het scannerwachtwoord ooit hebt veranderd. |
 | `SCANS_DIR` | `/srv/paperless/consume` | Alleen nodig als je de bestemming **Map** gebruikt. |
 | `LOG_LEVEL` | `debug` | Zet op `debug` tijdens het testen, daarna `info`. |
+| `PUID` / `PGID` | `1026` / `100` | Gebruiker en groep waarmee AirScap draait (standaard `10001`). Vul de eigenaar van je data- en scanmap in, dan hoef je geen rechten aan te passen. Niet `0` (root). |
 | `IX1500_AUTOROTATE` | `true` | iX1500: pagina's die op hun kop liggen omdraaien. `false` zet het uit. |
 | `IX1500_POLL` / `IX1500_HEARTBEAT` | `2s` / `10s` | iX1500: hoe vaak AirScap de status vraagt en een heartbeat stuurt. Alleen aanpassen als de verbinding wegvalt terwijl de scanner aanstaat (terug naar ScanSnap Home: `250ms` / `500ms`). |
 
@@ -81,7 +82,14 @@ Blijft hij bij stap 1 of 2 hangen, controleer dan het IP-adres, of de ScanSnap-s
 - Docker-volume: `docker run --rm -v airscap_airscap-data:/data alpine chown -R 10001:10001 /data`
 - Map op de NAS: `sudo chown -R 10001:10001 /pad/op/de/nas/airscap` (en idem voor de scanmap)
 
-Of zet `PUID` en `PGID` op de eigenaar van die mappen.
+Of laat de mappen zoals ze zijn en zet `PUID` en `PGID` op hun eigenaar. Die zie je met `ls -ln` (de twee getallen na de rechten), bijvoorbeeld:
+
+```
+$ ls -ln /pad/op/de/nas
+drwxr-xr-x 1 1026 100 ... airscap
+```
+
+Hier zijn dat `PUID=1026` en `PGID=100`. AirScap draait dan als die gebruiker en past zelf geen rechten aan; de map moet dus al schrijfbaar zijn voor die gebruiker.
 
 
 Na een nieuwe build: open de stack in Portainer en kies **Pull and redeploy** (repository) of **Update the stack** met **Re-pull image** aangevinkt.
