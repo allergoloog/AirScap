@@ -90,6 +90,8 @@ func main() {
 	scanner.IX1500Deskew = envStr("AIRSCAP_IX1500_DESKEW", "true") != "false"
 	scanner.IX1500AutoRotate = envStr("AIRSCAP_IX1500_AUTOROTATE", "false") == "true"
 	scanner.IX1500RawDir = os.Getenv("AIRSCAP_IX1500_RAW_DIR")
+	ssnr.PollInterval = envDuration("AIRSCAP_IX1500_POLL", ssnr.PollInterval)
+	ssnr.HeartbeatInterval = envDuration("AIRSCAP_IX1500_HEARTBEAT", ssnr.HeartbeatInterval)
 	scanner.IX1500Claim = envStr("AIRSCAP_IX1500_CLAIM", "false") == "true"
 	scanner.IX1500BackupDir = dataDir
 	if id, borrowed, err := ssnrIdentity(scannerIP, dataDir); err != nil {
@@ -377,6 +379,22 @@ func envStr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// envDuration reads a duration such as "2s" or "500ms"; anything else, or
+// a value outside 100 ms–25 s (under the 30 s keep-alive AirScap announces
+// to the scanner), keeps the fallback.
+func envDuration(key string, fallback time.Duration) time.Duration {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < 100*time.Millisecond || d > 25*time.Second {
+		slog.Warn("ignoring invalid duration", "env", key, "value", v, "using", fallback)
+		return fallback
+	}
+	return d
 }
 
 func envInt(key string, fallback int) int {

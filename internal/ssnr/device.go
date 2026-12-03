@@ -228,6 +228,6 @@ func (d *Device) Scan(s Settings, onSheet func(Sheet) error) error {
 	if !sess.Ch.StopPolling(3 * time.Second) {
 		return errors.New("scanner does not answer C2")
 	}
-	defer sess.Ch.StartPolling(pollInterval)
+	defer sess.Ch.StartPolling(PollInterval)
 	return RunScan(sess.Ch, s, onSheet)
 }
