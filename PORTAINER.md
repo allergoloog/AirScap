@@ -38,7 +38,7 @@ Vul onder **Environment variables** in:
 | `IX1500_AUTOROTATE` | `true` | iX1500: pagina's die op hun kop liggen omdraaien. `false` zet het uit. |
 | `IX1500_POLL` / `IX1500_HEARTBEAT` | `2s` / `10s` | iX1500: hoe vaak AirScap de status vraagt en een heartbeat stuurt. Alleen aanpassen als de verbinding wegvalt terwijl de scanner aanstaat (terug naar ScanSnap Home: `250ms` / `500ms`). |
 
-Wil je de instellingen in een map op de NAS in plaats van in een Docker-volume, vervang dan onder `volumes` `airscap-data:/data` door bijvoorbeeld `/volume1/docker/airscap:/data`. Kopieer bij een overstap eerst `settings.json` (en bij de iX1500 de identiteit) uit het oude volume, anders stel je alles opnieuw in.
+Wil je de instellingen in een map op de NAS in plaats van in een Docker-volume, vervang dan onder `volumes` `airscap-data:/data` door bijvoorbeeld `/pad/op/de/nas/airscap:/data`. Kopieer bij een overstap eerst `settings.json` (en bij de iX1500 de identiteit) uit het oude volume, anders stel je alles opnieuw in.
 
 Klik **Deploy the stack**.
 
