@@ -411,7 +411,7 @@ func run() int {
 		Handler:           logMiddleware(root),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      5 * time.Minute, // a preview scan answers when the scan is done
+		WriteTimeout:      2 * time.Minute, // preview scans run in the background; this covers large answers
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    64 << 10,
 	}

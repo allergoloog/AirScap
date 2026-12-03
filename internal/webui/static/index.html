@@ -628,8 +628,23 @@
         this.scanPreview.scanning = true;
         this.scanPreview.error = '';
         try {
-          const resp = await fetch('api/scan/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-          const data = await resp.json();
+          // The scan runs in the background; ask for the result until it is
+          // there (a 600 dpi scan can take minutes).
+          const start = await fetch('api/scan/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+          const started = await start.json().catch(() => ({}));
+          if (!start.ok) { this.scanPreview.error = started.error || this.t('scanFailed'); return; }
+          let resp, data;
+          for (let failures = 0; ;) {
+            await new Promise(r => setTimeout(r, 2000));
+            try {
+              resp = await fetch('api/scan/preview/' + encodeURIComponent(started.previewId));
+              data = await resp.json().catch(() => ({}));
+            } catch (e) {
+              if (++failures >= 5) throw e; // a few network hiccups are fine
+              continue;
+            }
+            if (resp.status !== 202) break;
+          }
           if (!resp.ok) { this.scanPreview.error = data.error || this.t('scanFailed'); return; }
           this.scanPreview.pages = data.pages;
           this.scanPreview.id = data.previewId || '';
