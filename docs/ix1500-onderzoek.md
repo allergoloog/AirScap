@@ -656,3 +656,11 @@ Nieuw in `cropSheet`: is het kader van de ene kant duidelijk kleiner (> 3 % in b
 Tot nu toe volgde AirScap de tijden van ScanSnap Home: C2-status elke 250 ms en UDP-heartbeat elke 500 ms, de hele dag zolang de scanner aanstaat. De scanner gaat ondanks de verbinding gewoon in slaapstand (gezien door de gebruiker). Op verzoek nu standaard C2 elke 2 s en heartbeat elke 10 s, instelbaar met `AIRSCAP_IX1500_POLL` en `AIRSCAP_IX1500_HEARTBEAT` (100 ms–25 s, onder de keep-alive van 30 s die AirScap bij het verbinden opgeeft). Aanmelden blijft elke 10 s.
 
 **Nog te bevestigen op de echte scanner:** blijft de sessie staan, en komt een knopdruk op het scherm nog aan? Zo niet: de oude tijden terugzetten met `AIRSCAP_IX1500_POLL=250ms` en `AIRSCAP_IX1500_HEARTBEAT=500ms`.
+
+### 11.18 Grijs en zwart-wit op 150 dpi (3 december 2026)
+
+Getest via "Scannen en bekijken": grijs/150 dpi en Z/W/150 dpi, dubbelzijdig. Beide gaven een grijze pagina (JPEG, 8 bit, ruim 200 grijswaarden), goed bijgesneden tot A4 en rechtgezet; de lege achterkant is weggelaten. Klaar in ongeveer 15 s.
+
+Z/W geeft bij de iX1500 dus grijs: `scanner/ix1500.go` behandelt `ColorBW` hetzelfde als `ColorGray`, er is geen omzetting naar 1 bit. Op verzoek van de gebruiker zo gelaten: voor Paperless-ngx is grijs meestal beter (stempels, handtekeningen en markeringen blijven zichtbaar; de OCR maakt zelf een zwart-witversie). Een echte Z/W-uitvoer is pas zinvol met 1-bit-compressie in de PDF (CCITT G4 of JBIG2); als JPEG is zwart-wit nauwelijks kleiner dan grijs.
+
+Kleur Auto: getest met Auto/Auto (300 dpi). `ix1500.go` zet alleen bij grijs en Z/W `Color` uit; Auto geeft dus altijd kleur. Een keuze per pagina (pagina's zonder kleur naar grijs omzetten) is niet gebouwd; het scheelt alleen opslag (geschat 20–40 % per pagina, niet gemeten).
