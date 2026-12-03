@@ -157,7 +157,6 @@
         </div>
         <div class="chips" x-cloak x-show="status">
           <span class="chip"><span class="dot" :style="'background:' + (status?.online ? 'var(--dot-ok)' : 'var(--dot-bad)')"></span><span x-text="status?.online ? t('connected') : t('offline')"></span></span>
-          <span class="chip" x-show="status?.online" x-text="t('wifi') + ': ' + t('wifi_' + (status?.device?.wifiState || 'unknown'))"></span>
           <span class="chip" x-show="status?.adf" x-text="status?.adf?.loaded ? t('paperLoaded') : t('noPaper')"></span>
           <span class="chip" x-show="status?.adf?.error" style="color: var(--red)" x-text="t('adfErr_' + (status?.adf?.error || ''))"></span>
         </div>
