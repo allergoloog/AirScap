@@ -51,7 +51,7 @@ Antwoord (20 bytes): `00000014 73734e52 fffffffb 00000000 00000000`. Status -5. 
 
 ## 4. Wat ScanSnap Home doet bij het opstarten
 
-Volgorde zoals opgenomen. Client `192.168.2.181`, scanner `192.168.2.153`. Elke opdracht opent een nieuwe TCP-verbinding en sluit die na het antwoord.
+Volgorde zoals opgenomen. Client `<vm-ip>`, scanner `<scanner-ip>`. Elke opdracht opent een nieuwe TCP-verbinding en sluit die na het antwoord.
 
 ### 4a. Datapoort 53218: INQUIRY zonder sessie
 
@@ -162,7 +162,7 @@ Op de NAS (de airscap-container draait met host-netwerk en kan het verkeer van d
 ```
 apk add --no-cache tcpdump
 # alleen de VM <-> scanner, beide TCP-poorten en de knopmeldingen
-tcpdump -ni eth0 -X -s 0 'host 192.168.2.153 and host 192.168.2.181 and (tcp portrange 53218-53219 or udp port 55265)'
+tcpdump -ni eth0 -X -s 0 'host <scanner-ip> and host <vm-ip> and (tcp portrange 53218-53219 or udp port 55265)'
 ```
 Gebruik `-i eth0` en niet `-i any`, anders zie je elk pakket twee keer (ook via `macvtap0` van de VM). Voor lange opnames: `-w /data/opname.pcap` en analyseer het bestand daarna.
 
@@ -347,7 +347,7 @@ Antwoord bij -7: `00000014 73734e52 fffffff9 01000000 00000000`. Na enkele minut
 ScanSnap Home stuurt `RESERVE` niet bij het opstarten (§4), maar pas bij een scan. Opname (alleen meekijken, niets schrijven):
 
 1. AirScap-stack stoppen; ScanSnap Home in de VM starten.
-2. Op de NAS: `sudo tcpdump -ni any -X -s 0 'host 192.168.2.153 and (tcp port 53219 or udp port 55265 or udp port 53220)' | tee /tmp/ix1500-scan.txt`
+2. Op de NAS: `sudo tcpdump -ni any -X -s 0 'host <scanner-ip> and (tcp port 53219 or udp port 55265 or udp port 53220)' | tee /tmp/ix1500-scan.txt`
 3. Op het aanraakscherm een profiel aantikken, één vel scannen, Ctrl+C.
 
 Daarin zoeken:
@@ -599,43 +599,43 @@ De omslag volgt de voorkant en komt dus ook rechtop. **Onzeker:** getest op éé
 
 Twee scans van de gebruiker (A4, dubbelzijdig, 600 dpi). Alleen de verwerkte PDF's waren beschikbaar, niet de ruwe pagina's.
 
-**Draaien.** Een ingevuld formulier (BENU-gezondheidscheck: balken met witte tekst, invulvakjes, een zwarte kolom met witte rondjes) lag op zijn kop. De opgetelde verhouding was 0,86: onbeslist, dus niet gedraaid. Symmetrische vormen (vakjes, rondjes) trekken het totaal naar 1. Per regel stemmen werkt wel: −53 bij 117 regels (na 180°: +53). Opnieuw gemeten met stemmen:
+**Draaien.** Een ingevuld formulier (balken met witte tekst, invulvakjes, een zwarte kolom met witte rondjes) lag op zijn kop. De opgetelde verhouding was 0,86: onbeslist, dus niet gedraaid. Symmetrische vormen (vakjes, rondjes) trekken het totaal naar 1. Per regel stemmen werkt wel: −53 bij 117 regels (na 180°: +53). Opnieuw gemeten met stemmen:
 
 | Pagina | Stemmen / regels | Uitslag |
 |---|---|---|
-| BENU-formulier, op zijn kop | −53 / 117 | op zijn kop ✓ |
+| formulier A, op zijn kop | −53 / 117 | op zijn kop ✓ |
 | Folder voorkant, op zijn kop (§11.14) | −35 / 66 | op zijn kop ✓ |
 | Folder omslag | −7 / 35 | onbeslist, volgt voorkant ✓ |
-| a.s.r.-formulier, rechtop (half bijgesneden) | +6 / 17 | rechtop ✓ |
+| formulier B, rechtop (half bijgesneden) | +6 / 17 | rechtop ✓ |
 
-**Bijsnijden ging fout** bij beide vellen: van het a.s.r.-formulier bleef alleen de rechterhelft over (2044 × 3104 px), de achterkant kwam breder dan A4 en te laag binnen (5076 × 3668), en de bijna lege achterkant van het BENU-formulier (doorschijnende inkt) werd als liggend stuk van 4240 × 3240 afgeleverd en niet als leeg weggelaten. Oorzaak **onbekend**: zonder de ruwe pagina's niet na te gaan. Daarom nu `AIRSCAP_IX1500_RAW_DIR` (ruwe pagina's bewaren) en een debugregel "iX1500 crop" met het gevonden kader.
+**Bijsnijden ging fout** bij beide vellen: van formulier B bleef alleen de rechterhelft over (2044 × 3104 px), de achterkant kwam breder dan A4 en te laag binnen (5076 × 3668), en de bijna lege achterkant van formulier A (doorschijnende inkt) werd als liggend stuk van 4240 × 3240 afgeleverd en niet als leeg weggelaten. Oorzaak **onbekend**: zonder de ruwe pagina's niet na te gaan. Daarom nu `AIRSCAP_IX1500_RAW_DIR` (ruwe pagina's bewaren) en een debugregel "iX1500 crop" met het gevonden kader.
 
-**Herhaald met debuglog (a.s.r.-vel):** kader voorkant (2808,3412)–(4856,7128), alleen het rechteronderkwart; achterkant (4,128)–(5068,2508), alleen de bovenste derde. De linkerrand gaf bij rechtzetten −5,6° (verworpen), en maar 931 randrijen (BENU-vel: 1753). In de afgeleverde pagina's is het papier zelf 237–244 helder: nauwelijks lichter dan de achtergrond van de scanner (~237). **Waarschijnlijke oorzaak:** gebroken wit papier geeft een vlekkerige papierkaart, en de langste aaneengesloten strook wint. Nog niet bevestigd met de ruwe pagina's.
+**Herhaald met debuglog (vel B):** kader voorkant (2808,3412)–(4856,7128), alleen het rechteronderkwart; achterkant (4,128)–(5068,2508), alleen de bovenste derde. De linkerrand gaf bij rechtzetten −5,6° (verworpen), en maar 931 randrijen (vel A: 1753). In de afgeleverde pagina's is het papier zelf 237–244 helder: nauwelijks lichter dan de achtergrond van de scanner (~237). **Waarschijnlijke oorzaak:** gebroken wit papier geeft een vlekkerige papierkaart, en de langste aaneengesloten strook wint. Nog niet bevestigd met de ruwe pagina's.
 
 **Vangnet:** blokjes die duidelijk donkerder zijn dan de achtergrond (≥ 70 niveaus) buiten het kader (met een marge van 2 % voor de schaduw van de rand) betekenen dat het kader print afsnijdt; dan wordt niet bijgesneden. Een synthetische pagina die dit nabootst, gaf met de oude code een kader van alleen de rechterkant; met het vangnet blijft de hele pagina staan.
 
-**Ruwe pagina's (BENU-vel, lege kant voor, 2 december avond).** Voorkant: papier 248–250, achtergrond 237. Over de breedte van het vel lopen grijze banden van 241–246 waar de zwarte balken van de andere kant doorschijnen. Die vallen onder de papierdrempel (245), dus de papierkaart valt in stroken uiteen; de langste strook (onderste 44 %) won. **Oorzaak bevestigd.** Het vangnet van hierboven greep in eerste instantie ook in: de donkere schaduwlijn aan de onderrand van het papier viel buiten het te korte kader.
+**Ruwe pagina's (vel A, lege kant voor, 2 december avond).** Voorkant: papier 248–250, achtergrond 237. Over de breedte van het vel lopen grijze banden van 241–246 waar de zwarte balken van de andere kant doorschijnen. Die vallen onder de papierdrempel (245), dus de papierkaart valt in stroken uiteen; de langste strook (onderste 44 %) won. **Oorzaak bevestigd.** Het vangnet van hierboven greep in eerste instantie ook in: de donkere schaduwlijn aan de onderrand van het papier viel buiten het te korte kader.
 
 **Aanpassing:** de langste strook is de kern; stroken van minstens 2 % die minder dan 10 % ervan af liggen, worden erbij genomen. Op de ruwe voorkant geeft dat (140,128)–(5088,7136), het hele A4-vel; de achterkant blijft (128,140)–(5072,7164). Een smalle stofstreep in de achtergrond (< 2 %) telt niet mee.
 
 **Lege voorkant:** de lege-paginacheck gold alleen voor achterkanten. Bij een vel dat andersom ingaat, staat de lege kant voor. De check geldt nu voor beide kanten; deze voorkant meet 1,8·10⁻⁶ inkt en valt weg.
 
-**Na de aanpassing (20:26, BENU-vel, lege kant voor):** lege kant (136,124)–(5084,7140), heel A4, als leeg weggelaten; formulierkant heel A4, als op zijn kop herkend (−48 / 120) en gedraaid. Eén pagina in Paperless, rechtop. ✓
+**Na de aanpassing (20:26, vel A, lege kant voor):** lege kant (136,124)–(5084,7140), heel A4, als leeg weggelaten; formulierkant heel A4, als op zijn kop herkend (−48 / 120) en gedraaid. Eén pagina in Paperless, rechtop. ✓
 
-**a.s.r.-vel (20:32), ruwe pagina's.** Het papier is gebroken wit en gekreukt: 240–244 tegen een achtergrond van 237–238. De papierkaart van de tekstkant vond alleen de rechterkant; het vangnet zag 66 675 donkere blokjes buiten dat kader en sneed niet bij (pagina met grijze randen). De hartjeskant (zelfde vel, iets lichter papier) gaf wel een goed kader (124,128)–(5068,7144). Beide kanten waren rechtop; de tekstkant bleef onbeslist (49 / 210, onder 25 %), de hartjeskant +11 / 11, dus niets gedraaid. ✓
+**vel B (20:32), ruwe pagina's.** Het papier is gebroken wit en gekreukt: 240–244 tegen een achtergrond van 237–238. De papierkaart van de tekstkant vond alleen de rechterkant; het vangnet zag 66 675 donkere blokjes buiten dat kader en sneed niet bij (pagina met grijze randen). De afbeeldingskant (zelfde vel, iets lichter papier) gaf wel een goed kader (124,128)–(5068,7144). Beide kanten waren rechtop; de tekstkant bleef onbeslist (49 / 210, onder 25 %), de afbeeldingskant +11 / 11, dus niets gedraaid. ✓
 
 **Aanpassing:** kan een kant geen kader vinden, dan neemt die het kader van de andere kant van het vel over, links-rechts gespiegeld (hetzelfde vel, van de andere kant gezien) en 16 pixels naar binnen (de twee sensoren liggen een paar pixels uit elkaar), maar alleen als er geen print buiten valt. Op de ruwe tekstkant: (172,144)–(5084,7128), 4912 × 6984 px.
 
-**a.s.r.-vel opnieuw (20:48, op zijn kop ingevoerd):** draaien goed (tekstkant −62 / 228, hartjeskant −9 / 11, beide gedraaid), maar nu vonden béíde kanten geen kader (vangnet), dus ook lenen kon niet: twee pagina's met grijze randen.
+**vel B opnieuw (20:48, op zijn kop ingevoerd):** draaien goed (tekstkant −62 / 228, afbeeldingskant −9 / 11, beide gedraaid), maar nu vonden béíde kanten geen kader (vangnet), dus ook lenen kon niet: twee pagina's met grijze randen.
 
 **Randen in plaats van helderheid (`edgebox.go`).** Op de ruwe pagina's is elke rand van het papier duidelijk, los van hoe helder het papier is: links en rechts een schaduw (tot ~25 niveaus onder de achtergrond) met daarna een scherpe stijging naar het papier; onder een zeer donkere lijn (85–120); boven een lichte band (tot 255). Profielen zijn medianen over de middelste 80 %, elke rand wordt van buiten naar binnen gezocht en de eerste stijging na de schaduw telt (zo wordt een zwarte balk op een formulier niet voor de schaduw aangezien). EdgeBox gaat nu voor; de helderheidskaart is de terugval (bijv. donker papier, waar de rand niet boven de schaduw uitkomt); daarna lenen van de andere kant.
 
 | Ruwe pagina | Helderheid | Randen |
 |---|---|---|
-| BENU lege kant | (140,128)–(5088,7136) | (140,124)–(5084,7140) |
-| BENU formulier | (128,140)–(5072,7164) | (124,128)–(5068,7144) |
-| a.s.r. hartje | (4,128)–(5068,7144)* | (124,124)–(5064,7148) |
-| a.s.r. tekst | niet gevonden | (144,112)–(5084,7144) |
+| vel A, lege kant | (140,128)–(5088,7136) | (140,124)–(5084,7140) |
+| formulier A | (128,140)–(5072,7164) | (124,128)–(5068,7144) |
+| vel B, afbeeldingskant | (4,128)–(5068,7144)* | (124,124)–(5064,7148) |
+| vel B, tekstkant | niet gevonden | (144,112)–(5084,7144) |
 
 \* zonder rechtzetten. Alle vier kanten komen nu uit op ~4944 × 7020 px (A4 op 600 dpi).
 
@@ -649,7 +649,7 @@ Twee scans van de gebruiker (A4, dubbelzijdig, 600 dpi). Alleen de verwerkte PDF
 
 Nieuw in `cropSheet`: is het kader van de ene kant duidelijk kleiner (> 3 % in breedte of hoogte) dan dat van de andere, dan neemt die kant het gespiegelde kader van de andere over, als het past (`boxFits`). Dat vangt een vouw die als onderlijn wordt gezien.
 
-**Getest** op alle ruwe pagina's van vandaag: kaders binnen 4 px van de vorige versie; het BENU-vel van 20:20 (raw2), waar `EdgeBox` eerst faalde, geeft nu A4 op beide kanten. Op de uitnodiging (300 dpi uitvoer): (84,64)–(2548,3576), 2464 × 3512 = A4. Synthetische test `TestEdgeBox/border`: faalt op de oude code, slaagt nu.
+**Getest** op alle ruwe pagina's van vandaag: kaders binnen 4 px van de vorige versie; het vel A van 20:20 (raw2), waar `EdgeBox` eerst faalde, geeft nu A4 op beide kanten. Op de uitnodiging (300 dpi uitvoer): (84,64)–(2548,3576), 2464 × 3512 = A4. Synthetische test `TestEdgeBox/border`: faalt op de oude code, slaagt nu.
 
 ### 11.17 Minder netwerkverkeer in rust (3 december 2026)
 

@@ -50,7 +50,7 @@ services:
       TZ: ${TZ:-Europe/Amsterdam}
     volumes:
       # Settings made in the web UI are kept here. To keep them in a folder
-      # on the NAS instead, use e.g. /volume1/docker/airscap:/data.
+      # on the NAS instead, use e.g. /path/on/host/airscap:/data.
       - airscap-data:/data
       # Only used with destination "Folder": choose /scans in the web UI and
       # point SCANS_DIR at the Paperless-ngx consume folder on the host.

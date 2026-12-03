@@ -4,3 +4,4 @@ dist/build/
 *.deb
 vendor/
 /ndlocr-pdf
+CLAUDE.local.md

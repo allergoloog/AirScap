@@ -190,18 +190,18 @@ Then put paper in and press Scan on the touch panel: AirScap scans and saves the
 | 150 dpi | implemented, not yet tested on the device |
 | Scanning via AirScan/eSCL (Image Capture, Windows Scan, SANE) | not yet: use the touch panel or the web UI |
 
-**Recommended settings** (the setup tested above, as a Portainer stack with bind mounts):
+**Recommended settings** (the setup tested above, as a Docker/Portainer stack):
 
 ```yaml
     environment:
       AIRSCAP_SCANNER_IP: 192.168.1.50      # fixed IP of the scanner
-      AIRSCAP_LISTEN_PORT: 8091             # web UI: http://<nas>:8091/ui/
+      AIRSCAP_LISTEN_PORT: 8080             # web UI: http://<host>:8080/ui/
       AIRSCAP_DATA_DIR: /data
       AIRSCAP_LOG_LEVEL: info               # debug while testing
       AIRSCAP_IX1500_AUTOROTATE: "true"
       TZ: Europe/Amsterdam
     volumes:
-      - /volume1/docker/airscap:/data       # settings, identity, unsent scans
+      - /path/on/host/airscap:/data         # settings, identity, unsent scans
 ```
 
 Crop, deskew, poll and heartbeat keep their defaults. Choose the destination (Paperless-ngx, FTP or folder), colour, resolution and duplex in the web UI; those settings are kept in `/data`. The resolution set there applies to every touch-panel scan, whichever profile is tapped.
