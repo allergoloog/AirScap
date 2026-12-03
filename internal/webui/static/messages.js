@@ -104,6 +104,8 @@ const MESSAGES = {
   pl_forbidden:     { en: 'The token works, but this user may not view documents.', nl: 'Het token werkt, maar deze gebruiker mag geen documenten bekijken.' },
   pl_not_paperless: { en: 'Something answers at this address, but it is not the Paperless-ngx API. Check the address and port.', nl: 'Op dit adres antwoordt iets, maar niet de API van Paperless-ngx. Controleer adres en poort.' },
   pl_http_error:    { en: 'Paperless-ngx returned an error.', nl: 'Paperless-ngx gaf een foutmelding.' },
+  pl_redirect:      { en: 'This address redirects elsewhere. Enter the final address (often https://).', nl: 'Dit adres stuurt door naar een ander adres. Vul het eindadres in (vaak https://).' },
+  pl_token_required: { en: 'The stored token is only used for the saved address. Enter the token for this address, or save first.', nl: 'Het opgeslagen token wordt alleen gebruikt voor het opgeslagen adres. Vul het token voor dit adres in, of sla eerst op.' },
   pl_airscap_unreachable: { en: 'Could not reach AirScap to run the test.', nl: 'AirScap niet bereikbaar om de test uit te voeren.' },
   apiTokenHelp:     { en: 'Create one in Paperless-ngx under your profile.', nl: 'Aan te maken in Paperless-ngx onder je profiel.' },
 

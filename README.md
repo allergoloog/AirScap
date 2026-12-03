@@ -84,7 +84,7 @@ docker run -d --name airscap --network host --restart unless-stopped \
   ghcr.io/allergoloog/airscap:latest
 ```
 
-Host networking is required (UDP discovery, button notifications and mDNS). A ready-made stack is in [docker-compose.yml](docker-compose.yml); [PORTAINER.md](PORTAINER.md) explains it step by step (Dutch). Keep AirScap on your LAN: it has no login.
+Host networking is required (UDP discovery, button notifications and mDNS). A ready-made stack is in [docker-compose.yml](docker-compose.yml); [PORTAINER.md](PORTAINER.md) explains it step by step (Dutch). Keep AirScap on your LAN: the web UI has a login, but the AirScan endpoint has none.
 
 ### From Release (Debian/Ubuntu)
 
@@ -217,7 +217,9 @@ The command sequences follow [ScanSnack](https://github.com/elte0/scansnack) (MI
 
 ## Web UI
 
-Access the built-in management interface at `http://<host>:8080/ui/`.
+Access the built-in management interface at `http://<host>:8080/ui/`. It asks for a login: user `admin` and the password from `AIRSCAP_UI_PASSWORD`, or, if that is not set, a password that AirScap generates on first start and keeps in `<data dir>/ui-password` (the log names the file). Scripts can use `AIRSCAP_UI_TOKEN` as a bearer token.
+
+The UI only answers under an IP address, `localhost`, a `.local` name or a name listed in `AIRSCAP_ALLOWED_HOSTS` (protection against DNS rebinding), and changes must come from the UI's own page (protection against cross-site requests). The eSCL/AirScan endpoint has no login, because AirScan clients cannot log in; keep AirScap on a trusted network.
 
 - **Status** &mdash; Connection state, ADF paper presence, error states (paper jam, cover open, multi-feed)
 - **Device Info** &mdash; Scanner name, serial, IP, firmware revision
@@ -236,8 +238,15 @@ Scanner discovery and startup settings are configured via environment variables.
 |---|---|---|---|
 | `AIRSCAP_PASSWORD` | auto-derive | Scanner pairing password | \* |
 | `AIRSCAP_PASSWORD_FILE` | &mdash; | Path to password file | \* |
-| `AIRSCAP_SCANNER_IP` | auto-discover | Scanner IP address | |
+| `AIRSCAP_SCANNER_IP` | auto-discover | Scanner IP address. Strongly recommended: only this address is then accepted for discovery replies and scan-button events | |
 | `AIRSCAP_LISTEN_PORT` | `8080` | HTTP listen port | |
+| `AIRSCAP_LISTEN_ADDR` | all addresses | Bind to one address, e.g. `192.168.1.10` or `192.168.1.10:8080` | |
+| `AIRSCAP_UI_USER` | `admin` | Web UI user name | |
+| `AIRSCAP_UI_PASSWORD` / `_FILE` | generated | Web UI password (generated into `<data dir>/ui-password` if unset) | |
+| `AIRSCAP_UI_TOKEN` / `_FILE` | &mdash; | Bearer token for the web UI API | |
+| `AIRSCAP_UI_AUTH` | &mdash; | `none` turns the login off (only behind a proxy that logs in) | |
+| `AIRSCAP_ALLOWED_HOSTS` | &mdash; | Extra host names for the web UI, comma-separated | |
+| `AIRSCAP_SAVE_ROOTS` | `/scans`, data dir | Folders that button scans may be saved in, comma-separated | |
 | `AIRSCAP_DEVICE_NAME` | from scanner | mDNS display name | |
 | `AIRSCAP_LOG_LEVEL` | `info` | Log level (`debug` / `info` / `warn` / `error`) | |
 | `AIRSCAP_DATA_DIR` | no persistence | Directory for persistent settings | \*\* |

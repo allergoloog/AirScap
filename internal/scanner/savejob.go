@@ -216,7 +216,8 @@ func buildOutputs(pages []vens.Page, cfg vens.ScanConfig, format string, ocrEngi
 // writeFileAtomic writes data to dir/name through a hidden temporary file
 // and a rename, so programs watching dir (such as the Paperless-ngx consumer)
 // never see a partially written file. Paperless ignores dot-files by default.
-func writeFileAtomic(dir, name string, data []byte) (string, error) {
+// The file gets mode perm.
+func writeFileAtomic(dir, name string, data []byte, perm os.FileMode) (string, error) {
 	final := filepath.Join(dir, name)
 	tmp, err := os.CreateTemp(dir, "."+name+".*.part")
 	if err != nil {
@@ -237,7 +238,7 @@ func writeFileAtomic(dir, name string, data []byte) (string, error) {
 		os.Remove(tmpName)
 		return "", err
 	}
-	if err := os.Chmod(tmpName, 0644); err != nil {
+	if err := os.Chmod(tmpName, perm); err != nil {
 		os.Remove(tmpName)
 		return "", err
 	}
@@ -254,13 +255,17 @@ func keepUnsent(files []outputFile, deliveryErr error) error {
 	if FallbackDir == "" {
 		return deliveryErr
 	}
+	// Unsent scans can be private documents: readable by AirScap only.
 	dir := filepath.Join(FallbackDir, "unsent")
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		slog.Error("could not create fallback directory", "dir", dir, "err", err)
 		return deliveryErr
 	}
+	if err := os.Chmod(dir, 0o700); err != nil { // older versions made it 0755
+		slog.Warn("could not restrict fallback directory", "dir", dir, "err", err)
+	}
 	for _, f := range files {
-		if _, err := writeFileAtomic(dir, f.Name, f.Data); err != nil {
+		if _, err := writeFileAtomic(dir, f.Name, f.Data, 0o600); err != nil {
 			slog.Error("could not keep unsent scan", "file", f.Name, "err", err)
 			return deliveryErr
 		}
@@ -303,6 +308,9 @@ func (j scannedJob) done() (int, error) {
 // RunSaveJob executes a scan and saves the result to the filesystem.
 // ocrEngine may be nil to disable OCR.
 func RunSaveJob(sc *Scanner, cfg vens.ScanConfig, format string, savePath string, ocrEngine *ndlocr.Engine) (int, error) {
+	if err := config.CheckSavePath(savePath); err != nil {
+		return 0, err
+	}
 	if err := os.MkdirAll(savePath, 0755); err != nil {
 		return 0, fmt.Errorf("create save directory: %w", err)
 	}
@@ -320,11 +328,17 @@ func RunSaveJob(sc *Scanner, cfg vens.ScanConfig, format string, savePath string
 }
 
 func deliverLocal(files []outputFile, savePath string) error {
+	// Checked again at write time: the folder may have changed since the
+	// settings were saved, or come from an older settings file.
+	if err := config.CheckSavePath(savePath); err != nil {
+		return keepUnsent(files, err)
+	}
 	if err := os.MkdirAll(savePath, 0755); err != nil {
 		return keepUnsent(files, fmt.Errorf("create save directory: %w", err))
 	}
 	for i, f := range files {
-		if _, err := writeFileAtomic(savePath, f.Name, f.Data); err != nil {
+		// 0644: the consumer of the folder (Paperless) may run as another user.
+		if _, err := writeFileAtomic(savePath, f.Name, f.Data, 0o644); err != nil {
 			return keepUnsent(files[i:], fmt.Errorf("write %s: %w", f.Name, err))
 		}
 	}
@@ -480,7 +494,14 @@ func uploadToPaperless(baseURL, token, filename string, data []byte) error {
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("Authorization", "Token "+token)
 
-	client := &http.Client{Timeout: 60 * time.Second}
+	// Redirects are not followed: the token must only reach the configured
+	// Paperless address.
+	client := &http.Client{
+		Timeout: 60 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("HTTP request: %w", err)

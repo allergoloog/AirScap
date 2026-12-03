@@ -202,6 +202,10 @@ func (h *handler) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
+	if err := config.CheckSavePath(s.SavePath); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if err := h.settings.Update(s); err != nil {
 		slog.Warn("settings save failed", "err", err)
 		http.Error(w, "failed to save settings", http.StatusInternalServerError)

@@ -14,7 +14,7 @@ import (
 
 func TestWriteFileAtomic(t *testing.T) {
 	dir := t.TempDir()
-	path, err := writeFileAtomic(dir, "scan.pdf", []byte("data"))
+	path, err := writeFileAtomic(dir, "scan.pdf", []byte("data"), 0o644)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +61,34 @@ func TestKeepUnsent(t *testing.T) {
 		if err != nil || string(got) != string(f.Data) {
 			t.Fatalf("%s: content = %q, err = %v", f.Name, got, err)
 		}
+		if st, _ := os.Stat(filepath.Join(unsent, f.Name)); st.Mode().Perm() != 0o600 {
+			t.Errorf("%s: mode %o, want 600", f.Name, st.Mode().Perm())
+		}
+	}
+	if st, _ := os.Stat(unsent); st.Mode().Perm() != 0o700 {
+		t.Errorf("unsent folder: mode %o, want 700", st.Mode().Perm())
+	}
+}
+
+func TestDeliverLocalRefusesPathOutsideRoots(t *testing.T) {
+	oldRoots, oldFallback := config.SaveRoots, FallbackDir
+	t.Cleanup(func() { config.SaveRoots, FallbackDir = oldRoots, oldFallback })
+	root, outside := t.TempDir(), t.TempDir()
+	config.SaveRoots = []string{root}
+	FallbackDir = t.TempDir()
+
+	files := []outputFile{{Name: "a.pdf", Data: []byte("A")}}
+	if err := deliverLocal(files, outside); !errors.Is(err, config.ErrSavePath) {
+		t.Fatalf("outside root: err = %v", err)
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Error("file written outside the save roots")
+	}
+	if _, err := os.Stat(filepath.Join(FallbackDir, "unsent", "a.pdf")); err != nil {
+		t.Errorf("refused scan not kept: %v", err)
+	}
+	if err := deliverLocal(files, filepath.Join(root, "inbox")); err != nil {
+		t.Fatalf("inside root: %v", err)
 	}
 }
 

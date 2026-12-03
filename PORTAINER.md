@@ -72,8 +72,16 @@ Blijft hij bij stap 1 of 2 hangen, controleer dan het IP-adres, of de ScanSnap-s
 - **Mislukte upload:** lukt het uploaden naar Paperless-ngx of FTP niet (Paperless uit, verkeerd token), dan bewaart AirScap de scan in het volume `airscap-data` onder `unsent/`. De foutmelding in de web-UI noemt die map. Je hoeft dan niet opnieuw te scannen.
 - **Bestemming Map:** bestanden worden eerst onder een verborgen tijdelijke naam geschreven en pas daarna hernoemd. Paperless pakt dus nooit een half geschreven PDF op.
 - **Wachtwoord en token** worden opgeslagen in `settings.json` in het volume (alleen leesbaar voor de container) en nooit naar de browser gestuurd. Laat het veld leeg om de opgeslagen waarde te houden.
-- **Alleen in je thuisnetwerk.** De web-UI heeft geen inlog. Zet hem dus niet in je reverse proxy (Nginx Proxy Manager, Cloudflare Tunnel) en maak geen port forward. Dan is hij alleen vanuit je eigen netwerk bereikbaar.
+- **Inloggen.** De web-UI vraagt om een gebruikersnaam (`admin`) en wachtwoord. Zet je zelf geen `UI_PASSWORD`, dan maakt AirScap bij de eerste start een wachtwoord aan in de datamap, in het bestand `ui-password`. De log noemt dat bestand.
+- **Alleen in je thuisnetwerk.** Het AirScan-adres (`/eSCL`) heeft geen inlog, omdat scanprogramma's niet kunnen inloggen. Zet AirScap dus niet in je reverse proxy (Nginx Proxy Manager, Cloudflare Tunnel) en maak geen port forward.
 
 ## 7. Bijwerken
+
+**Van een versie zonder inlog:** AirScap draait niet meer als root maar als gebruiker 10001. Die moet in de datamap en de scanmap kunnen schrijven. Doe dat één keer, met de stack gestopt:
+- Docker-volume: `docker run --rm -v airscap_airscap-data:/data alpine chown -R 10001:10001 /data`
+- Map op de NAS: `sudo chown -R 10001:10001 /pad/op/de/nas/airscap` (en idem voor de scanmap)
+
+Of zet `PUID` en `PGID` op de eigenaar van die mappen.
+
 
 Na een nieuwe build: open de stack in Portainer en kies **Pull and redeploy** (repository) of **Update the stack** met **Re-pull image** aangevinkt.

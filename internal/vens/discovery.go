@@ -116,6 +116,13 @@ func FindScanner(ctx context.Context, opts DiscoveryOptions) (*DeviceInfo, error
 
 		slog.Debug("received UDP packet", "from", remoteAddr, "bytes", n)
 
+		// With a fixed scanner IP only that device may answer; anyone else
+		// on the network could otherwise pose as the scanner.
+		if opts.ScannerIP != "" && !remoteAddr.IP.Equal(scannerAddr.IP) {
+			slog.Warn("ignoring discovery reply from an unexpected address", "from", remoteAddr, "scanner", opts.ScannerIP)
+			continue
+		}
+
 		// Skip short heartbeat ACKs
 		if n < 132 {
 			slog.Debug("skipping short packet (heartbeat ACK?)", "bytes", n, "hex", fmt.Sprintf("%x", buf[:n]))

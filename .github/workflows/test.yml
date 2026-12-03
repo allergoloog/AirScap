@@ -3,8 +3,11 @@ name: Test
 on:
   push:
     branches: [master]
+  # All pull requests, also those stacked on another branch.
   pull_request:
-    branches: [master]
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -16,7 +19,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
-          go-version: "1.26.0"
+          go-version: "1.26.x" # latest patch release: security fixes in the standard library
 
       - name: Run tests
         env:
@@ -24,6 +27,19 @@ jobs:
         run: |
           go mod vendor
           go test -mod=vendor -overlay=build/overlay.json ./...
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l $(git ls-files '*.go'))"
+
+      - name: Known vulnerabilities (govulncheck)
+        env:
+          CGO_ENABLED: "0"
+        # Binary mode: the build needs the overlay, which govulncheck's
+        # source mode cannot pass on.
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          go build -mod=vendor -overlay=build/overlay.json -o /tmp/airscap ./cmd/airscap
+          govulncheck -mode=binary /tmp/airscap
 
       - name: Cross-compile for arm64
         env:
