@@ -41,6 +41,25 @@ type handler struct {
 	// The last preview, kept so it can be sent to the destination.
 	previewMu sync.Mutex
 	preview   *keptPreview
+	job       *previewJob // the preview scan that runs or ran last
+}
+
+// previewJob is a preview scan running in the background. The browser
+// polls for it: a scan can take minutes (600 dpi, several sheets), longer
+// than browsers wait for an answer (Safari gives up after 60 s).
+type previewJob struct {
+	id    string
+	done  bool
+	err   string
+	pages []previewPage
+}
+
+type previewPage struct {
+	DataURL string `json:"dataUrl"`
+	Width   int    `json:"width,omitempty"`
+	Height  int    `json:"height,omitempty"`
+	DPI     int    `json:"dpi,omitempty"`
+	Size    int    `json:"size"`
 }
 
 // keptPreview is a scanned preview that can still be sent.
@@ -65,6 +84,7 @@ func NewHandler(sc *scanner.Scanner, adapter *scanner.ESCLAdapter, listenPort in
 	mux.HandleFunc("GET /api/scan/status", h.handleScanStatus)
 	mux.HandleFunc("POST /api/scan/preview", h.handleScanPreview)
 	mux.HandleFunc("POST /api/scan/preview/send", h.handleSendPreview)
+	mux.HandleFunc("GET /api/scan/preview/{id}", h.handlePreviewResult)
 	mux.HandleFunc("POST /api/paperless/test", h.handlePaperlessTest)
 	mux.Handle("GET /", http.FileServer(http.FS(staticContent)))
 	return mux
@@ -202,6 +222,10 @@ func (h *handler) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
+	if err := config.CheckSavePath(s.SavePath); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if err := h.settings.Update(s); err != nil {
 		slog.Warn("settings save failed", "err", err)
 		http.Error(w, "failed to save settings", http.StatusInternalServerError)
@@ -224,41 +248,92 @@ func (h *handler) handleScanStatus(w http.ResponseWriter, r *http.Request) {
 
 // --- Scan Preview API ---
 
+// handleScanPreview starts a preview scan and answers at once with its
+// ID; GET /api/scan/preview/{id} gives the pages when it is done.
 func (h *handler) handleScanPreview(w http.ResponseWriter, r *http.Request) {
 	if !h.scanGuard.TryAcquire() {
 		writeJSONError(w, http.StatusConflict, "scan_in_progress")
 		return
 	}
-	defer h.scanGuard.Release()
-
 	if !h.sc.Online() {
+		h.scanGuard.Release()
 		writeJSONError(w, http.StatusServiceUnavailable, "scanner_offline")
 		return
 	}
 
-	s := h.settings.Get()
-	cfg := scanner.SettingsToScanConfig(s)
+	cfg := scanner.SettingsToScanConfig(h.settings.Get())
+	job := &previewJob{id: newPreviewID()}
+	h.previewMu.Lock()
+	h.job = job
+	h.previewMu.Unlock()
 
-	slog.Info("scan preview starting", "colorMode", cfg.ColorMode, "quality", cfg.Quality, "duplex", cfg.Duplex)
-	pages, err := h.sc.Scan(cfg, nil)
+	go func() {
+		defer h.scanGuard.Release()
+		slog.Info("scan preview starting", "colorMode", cfg.ColorMode, "quality", cfg.Quality, "duplex", cfg.Duplex)
+		pages, err := h.sc.Scan(cfg, nil)
+		if err == nil && len(pages) == 0 {
+			err = errors.New("no pages scanned")
+		}
+		if err != nil {
+			slog.Error("scan preview failed", "err", err)
+			h.finishPreview(job, nil, nil, cfg, err)
+			return
+		}
+		slog.Info("scan preview complete", "pages", len(pages))
+		h.finishPreview(job, previewPages(pages), pages, cfg, nil)
+	}()
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusAccepted)
+	json.NewEncoder(w).Encode(map[string]any{"previewId": job.id})
+}
+
+// finishPreview records the outcome of a preview scan and keeps its pages
+// for sending.
+func (h *handler) finishPreview(job *previewJob, result []previewPage, pages []vens.Page, cfg vens.ScanConfig, err error) {
+	h.previewMu.Lock()
+	defer h.previewMu.Unlock()
+	job.done = true
 	if err != nil {
-		slog.Error("scan preview failed", "err", err)
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		job.err = err.Error()
 		return
 	}
-	if len(pages) == 0 {
-		writeJSONError(w, http.StatusInternalServerError, "no pages scanned")
-		return
-	}
+	job.pages = result
+	h.preview = &keptPreview{id: job.id, pages: pages, cfg: cfg, at: time.Now()}
+}
 
-	type previewPage struct {
-		DataURL string `json:"dataUrl"`
-		Width   int    `json:"width,omitempty"`
-		Height  int    `json:"height,omitempty"`
-		DPI     int    `json:"dpi,omitempty"`
-		Size    int    `json:"size"`
+// handlePreviewResult answers 202 while the preview scan runs, then the
+// pages (200) or the error (500). An unknown ID gives 404.
+func (h *handler) handlePreviewResult(w http.ResponseWriter, r *http.Request) {
+	h.previewMu.Lock()
+	job := h.job
+	var done bool
+	var errMsg string
+	var pages []previewPage
+	if job != nil && job.id == r.PathValue("id") {
+		done, errMsg, pages = job.done, job.err, job.pages
+	} else {
+		job = nil
 	}
+	h.previewMu.Unlock()
 
+	switch {
+	case job == nil:
+		writeJSONError(w, http.StatusNotFound, "preview_expired")
+	case !done:
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		json.NewEncoder(w).Encode(map[string]any{"scanning": true})
+	case errMsg != "":
+		writeJSONError(w, http.StatusInternalServerError, errMsg)
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"pages": pages, "previewId": job.id})
+	}
+}
+
+// previewPages turns scanned pages into images the browser can show.
+func previewPages(pages []vens.Page) []previewPage {
 	result := make([]previewPage, len(pages))
 	for i, p := range pages {
 		mime := detectImageMIME(p.JPEG)
@@ -266,28 +341,16 @@ func (h *handler) handleScanPreview(w http.ResponseWriter, r *http.Request) {
 			DataURL: fmt.Sprintf("data:%s;base64,%s", mime, base64.StdEncoding.EncodeToString(p.JPEG)),
 			Size:    len(p.JPEG),
 		}
-		if cfg, _, err := image.DecodeConfig(bytes.NewReader(p.JPEG)); err == nil {
-			pp.Width = cfg.Width
-			pp.Height = cfg.Height
+		if c, _, err := image.DecodeConfig(bytes.NewReader(p.JPEG)); err == nil {
+			pp.Width = c.Width
+			pp.Height = c.Height
 		}
 		if p.PixelSize != nil {
 			pp.DPI = p.PixelSize.XRes
 		}
 		result[i] = pp
 	}
-
-	slog.Info("scan preview complete", "pages", len(pages))
-
-	id := newPreviewID()
-	h.previewMu.Lock()
-	h.preview = &keptPreview{id: id, pages: pages, cfg: cfg, at: time.Now()}
-	h.previewMu.Unlock()
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{
-		"pages":     result,
-		"previewId": id,
-	})
+	return result
 }
 
 func newPreviewID() string {

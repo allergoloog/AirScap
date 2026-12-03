@@ -55,7 +55,9 @@ type Store struct {
 // NewStore creates a Store that persists settings to dataDir/settings.json.
 // If the file does not exist or is invalid, default settings are used.
 func NewStore(dataDir string) (*Store, error) {
-	if err := os.MkdirAll(dataDir, 0755); err != nil {
+	// The data directory holds secrets (settings, identity) and unsent
+	// scans: only AirScap's own user may read it.
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, err
 	}
 	s := &Store{

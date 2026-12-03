@@ -3,6 +3,7 @@ package webui
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -42,5 +43,50 @@ func TestSendPreview(t *testing.T) {
 	}
 	if code := send("abc"); code != http.StatusGone {
 		t.Errorf("second send: status %d, want 410", code)
+	}
+}
+
+func TestPreviewResult(t *testing.T) {
+	h := &handler{}
+	get := func(id string) (int, map[string]any) {
+		req := httptest.NewRequest(http.MethodGet, "/api/scan/preview/"+id, nil)
+		req.SetPathValue("id", id)
+		rec := httptest.NewRecorder()
+		h.handlePreviewResult(rec, req)
+		var body map[string]any
+		json.Unmarshal(rec.Body.Bytes(), &body)
+		return rec.Code, body
+	}
+	if code, _ := get("x"); code != http.StatusNotFound {
+		t.Errorf("no job: status %d, want 404", code)
+	}
+
+	job := &previewJob{id: "abc"}
+	h.job = job
+	if code, _ := get("abc"); code != http.StatusAccepted {
+		t.Errorf("running: status %d, want 202", code)
+	}
+	if code, _ := get("other"); code != http.StatusNotFound {
+		t.Errorf("other id: status %d, want 404", code)
+	}
+
+	pages := []vens.Page{{JPEG: []byte{0xff, 0xd8, 0xff}}}
+	h.finishPreview(job, previewPages(pages), pages, vens.ScanConfig{}, nil)
+	code, body := get("abc")
+	if code != http.StatusOK || body["previewId"] != "abc" {
+		t.Errorf("done: status %d, body %v", code, body)
+	}
+	if p, _ := body["pages"].([]any); len(p) != 1 {
+		t.Errorf("pages = %v, want 1", body["pages"])
+	}
+	if h.preview == nil || h.preview.id != "abc" {
+		t.Errorf("finished preview not kept for sending")
+	}
+
+	failed := &previewJob{id: "bad"}
+	h.job = failed
+	h.finishPreview(failed, nil, nil, vens.ScanConfig{}, errors.New("paper jam"))
+	if code, body := get("bad"); code != http.StatusInternalServerError || body["error"] != "paper jam" {
+		t.Errorf("failed: status %d, body %v", code, body)
 	}
 }

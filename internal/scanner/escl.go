@@ -38,6 +38,30 @@ type ESCLAdapter struct {
 	lastImageHeight  int             // actual height (pixels) of last scanned page
 	lastImageBPL     int             // actual bytes per line of last scanned page
 	pagesCompleted   int             // pages delivered via NextDocument (for ImagesCompleted)
+
+	guard     *ScanGuard // shared with button and web UI scans (may be nil)
+	holdGuard bool       // this adapter holds guard for the active session
+}
+
+// ErrScannerBusy is returned when another scan (button, web UI) is running.
+var ErrScannerBusy = errors.New("scanner is busy with another scan")
+
+// SetScanGuard makes AirScan scans take g, the guard that button and web UI
+// scans also take, so the scanner never gets two jobs at once.
+func (a *ESCLAdapter) SetScanGuard(g *ScanGuard) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.guard = g
+}
+
+// endScanLocked marks the scan session as finished and releases the shared
+// guard. a.mu must be held.
+func (a *ESCLAdapter) endScanLocked() {
+	a.scanning = false
+	if a.holdGuard {
+		a.holdGuard = false
+		a.guard.Release()
+	}
 }
 
 // NewESCLAdapter creates an eSCL adapter wrapping the given Scanner.
@@ -189,6 +213,14 @@ func (a *ESCLAdapter) Scan(ctx context.Context, req abstract.ScannerRequest) (ab
 	)
 
 	a.mu.Lock()
+	if a.guard != nil && !a.holdGuard {
+		if !a.guard.TryAcquire() {
+			a.mu.Unlock()
+			slog.Warn("AirScan scan refused: another scan is running")
+			return nil, ErrScannerBusy
+		}
+		a.holdGuard = true
+	}
 	a.lastScanErr = nil // Clear previous error on new scan attempt
 	a.scanning = true
 	a.lastImageWidth = 0
@@ -200,7 +232,7 @@ func (a *ESCLAdapter) Scan(ctx context.Context, req abstract.ScannerRequest) (ab
 	session, err := a.scanner.StartScan(cfg)
 	if err != nil {
 		a.mu.Lock()
-		a.scanning = false
+		a.endScanLocked()
 		a.adfEmpty = true
 		// Remember scan error for ADF state reporting
 		var scanErr *vens.ScanError
@@ -237,7 +269,7 @@ func (a *ESCLAdapter) Scan(ctx context.Context, req abstract.ScannerRequest) (ab
 	if req.DocumentFormat != "" && req.DocumentFormat != format {
 		session.Close()
 		a.mu.Lock()
-		a.scanning = false
+		a.endScanLocked()
 		a.mu.Unlock()
 		return nil, fmt.Errorf("%s is not supported with the requested color mode", req.DocumentFormat)
 	}
@@ -483,7 +515,7 @@ func (d *scanDocument) Next() (abstract.DocumentFile, error) {
 	page, err := d.session.NextPage()
 	if err != nil {
 		d.adapter.mu.Lock()
-		d.adapter.scanning = false
+		d.adapter.endScanLocked()
 		d.adapter.adfEmpty = true
 		// Remember scan error for ADF state reporting
 		var scanErr *vens.ScanError
@@ -527,7 +559,7 @@ func (d *scanDocument) Next() (abstract.DocumentFile, error) {
 
 func (d *scanDocument) Close() error {
 	d.adapter.mu.Lock()
-	d.adapter.scanning = false
+	d.adapter.endScanLocked()
 	d.adapter.adfEmpty = true
 	d.adapter.mu.Unlock()
 	return d.session.Close()
@@ -575,7 +607,7 @@ func (d *pdfDocument) Next() (abstract.DocumentFile, error) {
 				break
 			}
 			d.adapter.mu.Lock()
-			d.adapter.scanning = false
+			d.adapter.endScanLocked()
 			d.adapter.adfEmpty = true
 			var scanErr *vens.ScanError
 			if errors.As(err, &scanErr) {
@@ -610,7 +642,7 @@ func (d *pdfDocument) Next() (abstract.DocumentFile, error) {
 
 	if len(pages) == 0 {
 		d.adapter.mu.Lock()
-		d.adapter.scanning = false
+		d.adapter.endScanLocked()
 		d.adapter.adfEmpty = true
 		d.adapter.mu.Unlock()
 		return nil, fmt.Errorf("no pages scanned")
@@ -637,7 +669,7 @@ func (d *pdfDocument) Next() (abstract.DocumentFile, error) {
 	}
 	if err != nil {
 		d.adapter.mu.Lock()
-		d.adapter.scanning = false
+		d.adapter.endScanLocked()
 		d.adapter.adfEmpty = true
 		d.adapter.mu.Unlock()
 		return nil, err
@@ -650,7 +682,7 @@ func (d *pdfDocument) Next() (abstract.DocumentFile, error) {
 
 func (d *pdfDocument) Close() error {
 	d.adapter.mu.Lock()
-	d.adapter.scanning = false
+	d.adapter.endScanLocked()
 	d.adapter.adfEmpty = true
 	d.adapter.mu.Unlock()
 	return d.session.Close()

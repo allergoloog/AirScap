@@ -20,6 +20,37 @@ type ButtonListener struct {
 
 	lastSSNR   *byte // counter of the last iX1500 panel request
 	lastSSNRAt time.Time
+
+	allowFrom func() string // scanner IP; packets from elsewhere are dropped
+}
+
+// AllowFrom makes the listener accept notifications only from the IP that
+// host returns (the scanner). Anyone on the network can send UDP to port
+// 55265; without this check they could start scans.
+func (b *ButtonListener) AllowFrom(host func() string) { b.allowFrom = host }
+
+// senderAllowed reports whether a packet from remote may be handled.
+func senderAllowed(remote *net.UDPAddr, want string) bool {
+	if want == "" {
+		return true // scanner address not known (yet)
+	}
+	if remote == nil {
+		return false
+	}
+	if ip := net.ParseIP(want); ip != nil {
+		return remote.IP.Equal(ip)
+	}
+	// A host name (AIRSCAP_SCANNER_IP may hold one): compare its addresses.
+	ips, err := net.LookupIP(want)
+	if err != nil {
+		return false
+	}
+	for _, ip := range ips {
+		if remote.IP.Equal(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // NewButtonListener creates a ButtonListener that calls callback on button press.
@@ -68,6 +99,10 @@ func (b *ButtonListener) loop(ctx context.Context) {
 				return
 			}
 			slog.Debug("button listener read error", "err", err)
+			continue
+		}
+		if b.allowFrom != nil && !senderAllowed(remote, b.allowFrom()) {
+			slog.Warn("ignoring scanner notification from an unexpected address", "remote", remote, "scanner", b.allowFrom())
 			continue
 		}
 

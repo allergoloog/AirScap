@@ -3,24 +3,56 @@
 # In Portainer: Stacks > Add stack > Repository, point it at this repository
 # and this file, then fill in the environment variables below under
 # "Environment variables". See PORTAINER.md for the full walkthrough.
+#
+# Upgrading from an earlier version: AirScap no longer runs as root.
+# Give the data volume and the scans folder to uid/gid 10001 once (or set
+# PUID/PGID to the owner you want), for example:
+#   docker run --rm -v airscap_airscap-data:/data alpine chown -R 10001:10001 /data
+#   sudo chown -R 10001:10001 /srv/airscap/scans
 
 services:
   airscap:
-    image: ghcr.io/allergoloog/airscap:latest
+    # Follows master; set AIRSCAP_TAG to a version (e.g. 1.6.0) to pin it.
+    image: ghcr.io/allergoloog/airscap:${AIRSCAP_TAG:-latest}
     container_name: airscap
     # Host networking is required: the scanner talks to AirScap over UDP
     # broadcasts (discovery and scan-button events), and AirScan clients find
     # it through mDNS. Neither works through Docker's bridge network.
     network_mode: host
     restart: unless-stopped
+    # Unprivileged, without capabilities, with a read-only root filesystem.
+    # Only /data, /scans and /tmp are writable.
+    # PUID/PGID: run as the owner of your data and scans folders (see
+    # "ls -ln"); then no chown is needed. Not 0 (root).
+    user: "${PUID:-10001}:${PGID:-10001}"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    # 600 dpi colour pages need a few hundred MB each while straightening.
+    mem_limit: ${MEM_LIMIT:-2g}
+    pids_limit: 256
     environment:
-      # Fixed IP of the scanner. Leave empty to search the network.
+      # Fixed IP of the scanner. Strongly recommended: without it AirScap
+      # searches the network, and another device could answer in its place.
       AIRSCAP_SCANNER_IP: ${SCANNER_IP:-}
       # Only needed if you changed the scanner password; otherwise it is
-      # derived from the serial number.
+      # derived from the serial number. Prefer a file (Docker secret) over
+      # an environment variable: AIRSCAP_PASSWORD_FILE=/run/secrets/scanner_password
       AIRSCAP_PASSWORD: ${SCANNER_PASSWORD:-}
       # Port of the web UI (http://<nas>:<port>/ui/). Change it if 8080 is taken.
       AIRSCAP_LISTEN_PORT: ${LISTEN_PORT:-8080}
+      # Bind to one address only, such as the NAS's LAN IP (empty: all).
+      AIRSCAP_LISTEN_ADDR: ${LISTEN_ADDR:-}
+      # Web UI login (user "admin" unless UI_USER is set). Without a password
+      # AirScap generates one and keeps it in /data/ui-password; the log says
+      # so. AIRSCAP_UI_PASSWORD_FILE and AIRSCAP_UI_TOKEN(_FILE) also work.
+      AIRSCAP_UI_USER: ${UI_USER:-admin}
+      AIRSCAP_UI_PASSWORD: ${UI_PASSWORD:-}
+      # Host names (besides IP addresses, localhost and *.local) under which
+      # the web UI may be opened, comma-separated, e.g. scanner.home.arpa.
+      AIRSCAP_ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
       AIRSCAP_LOG_LEVEL: ${LOG_LEVEL:-info}
       AIRSCAP_DATA_DIR: /data
       # iX1500: nothing to set in the usual case (ScanSnap Home for Windows
@@ -54,6 +86,7 @@ services:
       - airscap-data:/data
       # Only used with destination "Folder": choose /scans in the web UI and
       # point SCANS_DIR at the Paperless-ngx consume folder on the host.
+      # Saving is only allowed below /scans and /data (AIRSCAP_SAVE_ROOTS).
       - ${SCANS_DIR:-/srv/airscap/scans}:/scans
 
 volumes:

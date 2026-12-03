@@ -1,0 +1,41 @@
+name: Update Go dependencies
+
+# Run by hand (Actions > Update Go dependencies > Run workflow) to bring the
+# golang.org/x modules and miekg/dns up to date on a branch, for example
+# after govulncheck reports a vulnerability. Dependabot does the same weekly.
+# Pushing a branch named deps-* also runs it there (handy before the workflow
+# is on master, where "Run workflow" needs it).
+on:
+  workflow_dispatch:
+  push:
+    branches: ["deps-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.x"
+      - name: Update modules
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go get golang.org/x/net@latest golang.org/x/crypto@latest golang.org/x/sys@latest \
+            golang.org/x/text@latest golang.org/x/term@latest golang.org/x/image@latest \
+            github.com/miekg/dns@latest
+          go mod tidy
+          go mod vendor
+          go build -mod=vendor -overlay=build/overlay.json ./...
+          go test -mod=vendor -overlay=build/overlay.json ./...
+      - name: Commit
+        run: |
+          git diff --quiet go.mod go.sum && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898237+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update golang.org/x modules and miekg/dns" go.mod go.sum
+          git push
