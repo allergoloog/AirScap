@@ -14,9 +14,18 @@ const (
 	discoveryPort    = 52217
 	heartbeatSrcPort = 55264 // ScanSnap Home's source port; falls back to any port
 	heartbeatFlag    = 0x1000
-	pollInterval     = 250 * time.Millisecond
-	heartbeatEvery   = 500 * time.Millisecond
 	announceEvery    = 10 * time.Second
+)
+
+// PollInterval and HeartbeatInterval set how often an open session asks
+// the scanner's status (C2) and sends the UDP heartbeat. ScanSnap Home
+// uses 250 ms and 500 ms; AirScap uses less, for less traffic all day
+// long (to be confirmed live that the scanner keeps the session). Keep
+// both well under the 30 s keep-alive announced when connecting. Set
+// before connecting.
+var (
+	PollInterval      = 2 * time.Second
+	HeartbeatInterval = 10 * time.Second
 )
 
 // Probe builds a 32-byte discovery/heartbeat probe:
@@ -72,7 +81,7 @@ func OpenSession(ctx context.Context, ctl *Control) (*Session, error) {
 		return nil, fmt.Errorf("scan channel init: %w", err)
 	}
 	logSelected("before connect", a.LastStatus(), ctl.Ident)
-	a.StartPolling(pollInterval)
+	a.StartPolling(PollInterval)
 	users, err := ctl.Connect(hostIP)
 	a.Close()
 	s.Users = users
@@ -93,7 +102,7 @@ func OpenSession(ctx context.Context, ctl *Control) (*Session, error) {
 		return nil, fmt.Errorf("c2: %w", err)
 	}
 	logSelected("after connect", b.LastStatus(), ctl.Ident)
-	b.StartPolling(pollInterval)
+	b.StartPolling(PollInterval)
 	s.Ch = b
 	s.startHeartbeat()
 	s.startAnnouncer()
@@ -174,7 +183,7 @@ func (s *Session) startHeartbeat() {
 	s.wg.Add(2)
 	go func() { // sender
 		defer s.wg.Done()
-		t := time.NewTicker(heartbeatEvery)
+		t := time.NewTicker(HeartbeatInterval)
 		defer t.Stop()
 		for {
 			if _, err := conn.WriteToUDP(probe, dst); err != nil {
