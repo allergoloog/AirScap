@@ -35,6 +35,10 @@ Vul onder **Environment variables** in:
 | `SCANNER_PASSWORD` | | Alleen invullen als je het scannerwachtwoord ooit hebt veranderd. |
 | `SCANS_DIR` | `/srv/paperless/consume` | Alleen nodig als je de bestemming **Map** gebruikt. |
 | `LOG_LEVEL` | `debug` | Zet op `debug` tijdens het testen, daarna `info`. |
+| `IX1500_AUTOROTATE` | `true` | iX1500: pagina's die op hun kop liggen omdraaien. `false` zet het uit. |
+| `IX1500_POLL` / `IX1500_HEARTBEAT` | `2s` / `10s` | iX1500: hoe vaak AirScap de status vraagt en een heartbeat stuurt. Alleen aanpassen als de verbinding wegvalt terwijl de scanner aanstaat (terug naar ScanSnap Home: `250ms` / `500ms`). |
+
+Wil je de instellingen in een map op de NAS in plaats van in een Docker-volume, vervang dan onder `volumes` `airscap-data:/data` door bijvoorbeeld `/volume1/docker/airscap:/data`. Kopieer bij een overstap eerst `settings.json` (en bij de iX1500 de identiteit) uit het oude volume, anders stel je alles opnieuw in.
 
 Klik **Deploy the stack**.
 
@@ -61,7 +65,7 @@ Bekijk in Portainer de **Logs** van de container. Met `LOG_LEVEL=debug` zie je p
 
 Blijft hij bij stap 1 of 2 hangen, controleer dan het IP-adres, of de ScanSnap-software nog verbonden is, en of het wachtwoord klopt.
 
-**ScanSnap iX1500:** AirScap is alleen getest met de iX500. De iX1500 kan met de oudere ScanSnap Manager werken, dus de kans is redelijk dat dit ook gaat, maar het is niet getest. De profielen op het aanraakscherm kunnen verdwijnen zolang AirScap verbonden is. Zodra je de scanner weer met ScanSnap Home verbindt, komen ze terug.
+**ScanSnap iX1500:** getest met een iX1500 waarop ScanSnap Home voor Windows in enkele-gebruikersstand stond. Je hoeft niets in te stellen: AirScap verbindt zelf en gebruikt de profielen die al op de scanner staan. Tik op het scherm een profiel aan en scan; AirScap volgt de instellingen uit de web-UI. In de log zie je `connected to scanner … protocol=ssNR`, bij een scan `touch panel scan request received` en `scan uploaded to Paperless-ngx`. Zet de scanner uit, dan zie je elke 10 s `attempting reconnection...`; dat is normaal. Zet je hem weer aan, dan verbindt AirScap vanzelf. ScanSnap Home moet uit staan zolang AirScap draait.
 
 ## 6. Goed om te weten
 
