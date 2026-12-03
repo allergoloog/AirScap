@@ -650,3 +650,9 @@ Twee scans van de gebruiker (A4, dubbelzijdig, 600 dpi). Alleen de verwerkte PDF
 Nieuw in `cropSheet`: is het kader van de ene kant duidelijk kleiner (> 3 % in breedte of hoogte) dan dat van de andere, dan neemt die kant het gespiegelde kader van de andere over, als het past (`boxFits`). Dat vangt een vouw die als onderlijn wordt gezien.
 
 **Getest** op alle ruwe pagina's van vandaag: kaders binnen 4 px van de vorige versie; het BENU-vel van 20:20 (raw2), waar `EdgeBox` eerst faalde, geeft nu A4 op beide kanten. Op de uitnodiging (300 dpi uitvoer): (84,64)–(2548,3576), 2464 × 3512 = A4. Synthetische test `TestEdgeBox/border`: faalt op de oude code, slaagt nu.
+
+### 11.17 Minder netwerkverkeer in rust (3 december 2026)
+
+Tot nu toe volgde AirScap de tijden van ScanSnap Home: C2-status elke 250 ms en UDP-heartbeat elke 500 ms, de hele dag zolang de scanner aanstaat. De scanner gaat ondanks de verbinding gewoon in slaapstand (gezien door de gebruiker). Op verzoek nu standaard C2 elke 2 s en heartbeat elke 10 s, instelbaar met `AIRSCAP_IX1500_POLL` en `AIRSCAP_IX1500_HEARTBEAT` (100 ms–25 s, onder de keep-alive van 30 s die AirScap bij het verbinden opgeeft). Aanmelden blijft elke 10 s.
+
+**Nog te bevestigen op de echte scanner:** blijft de sessie staan, en komt een knopdruk op het scherm nog aan? Zo niet: de oude tijden terugzetten met `AIRSCAP_IX1500_POLL=250ms` en `AIRSCAP_IX1500_HEARTBEAT=500ms`.
