@@ -662,3 +662,5 @@ Tot nu toe volgde AirScap de tijden van ScanSnap Home: C2-status elke 250 ms en 
 Getest via "Scannen en bekijken": grijs/150 dpi en Z/W/150 dpi, dubbelzijdig. Beide gaven een grijze pagina (JPEG, 8 bit, ruim 200 grijswaarden), goed bijgesneden tot A4 en rechtgezet; de lege achterkant is weggelaten. Klaar in ongeveer 15 s.
 
 Z/W geeft bij de iX1500 dus grijs: `scanner/ix1500.go` behandelt `ColorBW` hetzelfde als `ColorGray`, er is geen omzetting naar 1 bit. Op verzoek van de gebruiker zo gelaten: voor Paperless-ngx is grijs meestal beter (stempels, handtekeningen en markeringen blijven zichtbaar; de OCR maakt zelf een zwart-witversie). Een echte Z/W-uitvoer is pas zinvol met 1-bit-compressie in de PDF (CCITT G4 of JBIG2); als JPEG is zwart-wit nauwelijks kleiner dan grijs.
+
+Kleur Auto: getest met Auto/Auto (300 dpi). `ix1500.go` zet alleen bij grijs en Z/W `Color` uit; Auto geeft dus altijd kleur. Een keuze per pagina (pagina's zonder kleur naar grijs omzetten) is niet gebouwd; het scheelt alleen opslag (geschat 20–40 % per pagina, niet gemeten).

@@ -188,6 +188,7 @@ Then put paper in and press Scan on the touch panel: AirScap scans and saves the
 | Gray at 150 dpi | tested |
 | Gray at 300 and 600 dpi | implemented (scanned in colour, converted by AirScap), not yet tested on the device |
 | Black and white | not yet: B&W gives a gray page on the iX1500 |
+| Auto colour (colour or gray per page) | not yet: Auto always scans in colour on the iX1500 |
 | 600 dpi colour | tested |
 | Scanning via AirScan/eSCL (Image Capture, Windows Scan, SANE) | not yet: use the touch panel or the web UI |
 
@@ -211,7 +212,7 @@ Notes:
 - While a program has a session with the scanner, it ignores discovery, and it stays silent for up to 90 seconds afterwards. Only one program (AirScap or ScanSnap Home) can use the scanner at a time.
 - After a rejected connection AirScap does not retry automatically, because repeated attempts can keep the scanner busy until it is switched off. Restart AirScap to try again.
 - Pages arrive upright with the usual way of loading; `AIRSCAP_IX1500_ROTATE=180` turns them around if needed.
-- Resolutions: 150, 300 and 600 dpi (600 dpi colour follows a ScanSnack capture; gray at 300 and 600 dpi is scanned in colour and converted). B&W is treated as gray: a real black-and-white page (1 bit) is not made yet. For Paperless-ngx gray is usually the better choice anyway: stamps, signatures and highlighting stay visible, and OCR makes its own black-and-white version. 600 dpi colour needs a few hundred MB of memory per page while straightening.
+- Resolutions: 150, 300 and 600 dpi (600 dpi colour follows a ScanSnack capture; gray at 300 and 600 dpi is scanned in colour and converted). Colour mode Auto always gives colour (the iX500 decides per page itself; for the iX1500 that is not built yet), at 300 dpi when the resolution is Auto too. B&W is treated as gray: a real black-and-white page (1 bit) is not made yet. For Paperless-ngx gray is usually the better choice anyway: stamps, signatures and highlighting stay visible, and OCR makes its own black-and-white version. 600 dpi colour needs a few hundred MB of memory per page while straightening.
 - With duplex, blank pages (front or back) are dropped when blank page removal is on (the default).
 
 The command sequences follow [ScanSnack](https://github.com/elte0/scansnack) (MIT), which documented and tested them on a real iX1500; AirScap's Go code is an independent implementation. Some findings (unicast-only discovery, the meaning of RESERVE -4, blank reverse sides) come from the protocol notes of [panelbeater](https://github.com/appositeit/panelbeater); no code was taken from it. Research notes (Dutch): [docs/ix1500-onderzoek.md](docs/ix1500-onderzoek.md).
