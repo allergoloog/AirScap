@@ -180,12 +180,31 @@ Then put paper in and press Scan on the touch panel: AirScap scans and saves the
 | Connect with an own identity (empty user list) | tested |
 | Connect with the ScanSnap Home user | tested |
 | Scan from the touch panel to Paperless-ngx (color, 300 dpi, duplex, several sheets) | tested |
-| Drop blank pages, crop to the paper, straighten crooked pages | tested |
+| Drop blank pages (also with a fold line), crop to the paper (also off-white or creased paper), straighten crooked pages | tested |
+| Turn upside-down pages automatically (`AIRSCAP_IX1500_AUTOROTATE=true`) | tested |
+| Status poll every 2 s and heartbeat every 10 s; reconnect after the scanner was switched off | tested |
 | Scan preview in the web UI | tested |
 | Own user "AirScap" on a scanner that has users (claim) | implemented, tested against a simulated scanner only |
 | Gray, black and white | implemented (AirScap converts the pages), not yet tested on the device |
-| 150 and 600 dpi | implemented, not yet tested on the device |
+| 600 dpi colour | tested |
+| 150 dpi | implemented, not yet tested on the device |
 | Scanning via AirScan/eSCL (Image Capture, Windows Scan, SANE) | not yet: use the touch panel or the web UI |
+
+**Recommended settings** (the setup tested above, as a Portainer stack with bind mounts):
+
+```yaml
+    environment:
+      AIRSCAP_SCANNER_IP: 192.168.1.50      # fixed IP of the scanner
+      AIRSCAP_LISTEN_PORT: 8091             # web UI: http://<nas>:8091/ui/
+      AIRSCAP_DATA_DIR: /data
+      AIRSCAP_LOG_LEVEL: info               # debug while testing
+      AIRSCAP_IX1500_AUTOROTATE: "true"
+      TZ: Europe/Amsterdam
+    volumes:
+      - /volume1/docker/airscap:/data       # settings, identity, unsent scans
+```
+
+Crop, deskew, poll and heartbeat keep their defaults. Choose the destination (Paperless-ngx, FTP or folder), colour, resolution and duplex in the web UI; those settings are kept in `/data`. The resolution set there applies to every touch-panel scan, whichever profile is tapped.
 
 Notes:
 - While a program has a session with the scanner, it ignores discovery, and it stays silent for up to 90 seconds afterwards. Only one program (AirScap or ScanSnap Home) can use the scanner at a time.
@@ -230,7 +249,7 @@ Scanner discovery and startup settings are configured via environment variables.
 | `AIRSCAP_IX1500_CROP` | `true` | iX1500: crop pages to the paper | |
 | `AIRSCAP_IX1500_DESKEW` | `true` | iX1500: straighten pages that went in crooked | |
 | `AIRSCAP_IX1500_RAW_DIR` | &mdash; | iX1500: keep every page as the scanner sent it in this folder (for diagnosing cropping and turning; scans can be private) | |
-| `AIRSCAP_IX1500_AUTOROTATE` | `false` | iX1500: turn pages whose text is upside down (180° only; a side without enough text follows the other side of the sheet) | |
+| `AIRSCAP_IX1500_AUTOROTATE` | `false` | iX1500: turn pages whose text is upside down (180° only; a side without enough text follows the other side of the sheet) | `true` in docker-compose.yml |
 | `AIRSCAP_IX1500_POLL` | `2s` | iX1500: how often to ask the scanner's status while connected (ScanSnap Home: `250ms`) | |
 | `AIRSCAP_IX1500_HEARTBEAT` | `10s` | iX1500: how often to send the UDP heartbeat while connected (ScanSnap Home: `500ms`; max. `25s`) | |
 | `AIRSCAP_IX1500_ROTATE` | `0` | iX1500: `180` turns pages around | |

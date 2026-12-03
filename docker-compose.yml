@@ -23,10 +23,12 @@ services:
       AIRSCAP_LISTEN_PORT: ${LISTEN_PORT:-8080}
       AIRSCAP_LOG_LEVEL: ${LOG_LEVEL:-info}
       AIRSCAP_DATA_DIR: /data
-      # iX1500 (experimental). Recommended: AirScap adds itself as a user
-      # "AirScap" on the scanner (this writes to the scanner; a copy of the
-      # user list is saved in /data first). Then select "AirScap" on the
-      # touch panel.
+      # iX1500: nothing to set in the usual case (ScanSnap Home for Windows
+      # in single mode leaves the scanner's user list empty; AirScap then
+      # connects on its own). Only if the scanner has registered users:
+      # "true" adds AirScap as user "AirScap" (writes to the scanner; a copy
+      # of the user list is saved in /data first; not yet tested on a real
+      # scanner).
       AIRSCAP_IX1500_CLAIM: ${IX1500_CLAIM:-false}
       AIRSCAP_IX1500_NAME: ${IX1500_NAME:-AirScap}
       # Alternative: use an existing scanner user, such as the ScanSnap Home
@@ -39,11 +41,16 @@ services:
       AIRSCAP_IX1500_CROP: ${IX1500_CROP:-true}
       # Straighten pages that went in crooked ("false" disables).
       AIRSCAP_IX1500_DESKEW: ${IX1500_DESKEW:-true}
-      # Turn pages whose text is upside down ("true" enables; 180° only).
-      AIRSCAP_IX1500_AUTOROTATE: ${IX1500_AUTOROTATE:-false}
+      # Turn pages whose text is upside down ("false" disables; 180° only).
+      AIRSCAP_IX1500_AUTOROTATE: ${IX1500_AUTOROTATE:-true}
+      # How often to ask the scanner's status and send the heartbeat while
+      # connected. Back to ScanSnap Home's timing: 250ms and 500ms.
+      AIRSCAP_IX1500_POLL: ${IX1500_POLL:-2s}
+      AIRSCAP_IX1500_HEARTBEAT: ${IX1500_HEARTBEAT:-10s}
       TZ: ${TZ:-Europe/Amsterdam}
     volumes:
-      # Settings made in the web UI are kept here.
+      # Settings made in the web UI are kept here. To keep them in a folder
+      # on the NAS instead, use e.g. /volume1/docker/airscap:/data.
       - airscap-data:/data
       # Only used with destination "Folder": choose /scans in the web UI and
       # point SCANS_DIR at the Paperless-ngx consume folder on the host.
