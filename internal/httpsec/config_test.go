@@ -16,8 +16,8 @@ func TestLoadAuth(t *testing.T) {
 
 	f := filepath.Join(t.TempDir(), "secret")
 	os.WriteFile(f, []byte("from-file\n"), 0o600)
-	a, _, err = LoadAuth(env(map[string]string{"AIRSCAP_UI_PASSWORD_FILE": f, "AIRSCAP_UI_USER": "richard"}), "")
-	if err != nil || a.Password != "from-file" || a.User != "richard" {
+	a, _, err = LoadAuth(env(map[string]string{"AIRSCAP_UI_PASSWORD_FILE": f, "AIRSCAP_UI_USER": "admin2"}), "")
+	if err != nil || a.Password != "from-file" || a.User != "admin2" {
 		t.Errorf("password file: %+v %v", a, err)
 	}
 	if _, _, err := LoadAuth(env(map[string]string{"AIRSCAP_UI_TOKEN_FILE": "/does/not/exist"}), ""); err == nil {
