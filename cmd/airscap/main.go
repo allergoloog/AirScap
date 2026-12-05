@@ -66,15 +66,13 @@ func healthcheck() int {
 // discoverUntilFound keeps looking for the scanner until it answers or ctx
 // ends. A scanner that is switched off is normal, so AirScap waits for it
 // in this process instead of exiting: exiting made Docker restart the
-// container every 30 seconds for as long as the scanner was off. Only the
-// first failed attempt is logged as a warning, later ones at debug level.
-func discoverUntilFound(ctx context.Context, opts vens.DiscoveryOptions, pause time.Duration) (*vens.DeviceInfo, error) {
-	if pause <= 0 {
-		pause = 30 * time.Second
-	}
+// container every 30 seconds for as long as the scanner was off. Packets go
+// out every vens.DiscoveryInterval. Only the first failed attempt is logged
+// as a warning, later ones at debug level.
+func discoverUntilFound(ctx context.Context, opts vens.DiscoveryOptions) (*vens.DeviceInfo, error) {
 	for attempt := 1; ; attempt++ {
 		if attempt == 1 {
-			slog.Info("discovering scanner...")
+			slog.Info("discovering scanner...", "every", vens.DiscoveryInterval)
 		} else {
 			slog.Debug("discovering scanner...", "attempt", attempt)
 		}
@@ -86,14 +84,9 @@ func discoverUntilFound(ctx context.Context, opts vens.DiscoveryOptions, pause t
 			return nil, ctx.Err()
 		}
 		if attempt == 1 {
-			slog.Warn("scanner not found; is it switched on? AirScap keeps trying", "err", err, "retry_every", pause)
+			slog.Warn("scanner not found; is it switched on? AirScap keeps trying", "err", err)
 		} else {
 			slog.Debug("scanner still not found", "attempt", attempt, "err", err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(pause):
 		}
 	}
 }
@@ -103,6 +96,7 @@ func discoverUntilFound(ctx context.Context, opts vens.DiscoveryOptions, pause t
 func run() int {
 	logLevel := parseLogLevel(envStr("AIRSCAP_LOG_LEVEL", "info"))
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel})))
+	vens.DiscoveryInterval = envDuration("AIRSCAP_DISCOVERY_INTERVAL", vens.DiscoveryInterval)
 
 	// Parse configuration from environment variables
 	scannerIP := os.Getenv("AIRSCAP_SCANNER_IP")
@@ -146,7 +140,7 @@ func run() int {
 		// Discover scanner if IP not specified, or if password is empty (need serial)
 		derived := password == ""
 		opts := vens.DiscoveryOptions{Timeout: 30 * time.Second, ScannerIP: scannerIP}
-		info, err := discoverUntilFound(ctx, opts, envDuration("AIRSCAP_DISCOVERY_RETRY", 30*time.Second))
+		info, err := discoverUntilFound(ctx, opts)
 		if err != nil {
 			// Only reached when AirScap is being stopped.
 			slog.Info("stopped while waiting for the scanner", "err", err)

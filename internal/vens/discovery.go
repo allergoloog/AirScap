@@ -36,6 +36,12 @@ func GetLocalIP(targetIP string) string {
 	return addr.IP.String()
 }
 
+// DiscoveryInterval is the time between discovery packets while waiting
+// for the scanner to answer (AIRSCAP_DISCOVERY_INTERVAL). A switched-off
+// scanner is the usual case for a long wait, so a few seconds is plenty:
+// a scanner that is on answers the first packet.
+var DiscoveryInterval = 5 * time.Second
+
 // DiscoveryOptions configures scanner discovery.
 type DiscoveryOptions struct {
 	ScannerIP string // Empty for broadcast discovery
@@ -101,7 +107,11 @@ func FindScanner(ctx context.Context, opts DiscoveryOptions) (*DeviceInfo, error
 		default:
 		}
 
-		conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+		interval := DiscoveryInterval
+		if interval < 100*time.Millisecond {
+			interval = 100 * time.Millisecond
+		}
+		conn.SetReadDeadline(time.Now().Add(interval))
 		n, remoteAddr, err := conn.ReadFromUDP(buf)
 		if err != nil {
 			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
