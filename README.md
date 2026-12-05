@@ -251,6 +251,7 @@ Scanner discovery and startup settings are configured via environment variables.
 | `AIRSCAP_SAVE_ROOTS` | `/scans`, data dir | Folders that button scans may be saved in, comma-separated | |
 | `AIRSCAP_DEVICE_NAME` | from scanner | mDNS display name | |
 | `AIRSCAP_LOG_LEVEL` | `info` | Log level (`debug` / `info` / `warn` / `error`) | |
+| `AIRSCAP_DISCOVERY_RETRY` | `30s` | Pause between discovery attempts while the scanner is off at start-up (AirScap keeps waiting instead of exiting) | |
 | `AIRSCAP_DATA_DIR` | no persistence | Directory for persistent settings | \*\* |
 | `AIRSCAP_OCR_MODEL_DIR` | &mdash; | Path to OCR model directory | \*\*\* |
 | `AIRSCAP_OCR_DEVICE` | `cpu` | OCR inference device (`cpu` / `cuda`) | |

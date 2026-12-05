@@ -63,6 +63,41 @@ func healthcheck() int {
 	return 0
 }
 
+// discoverUntilFound keeps looking for the scanner until it answers or ctx
+// ends. A scanner that is switched off is normal, so AirScap waits for it
+// in this process instead of exiting: exiting made Docker restart the
+// container every 30 seconds for as long as the scanner was off. Only the
+// first failed attempt is logged as a warning, later ones at debug level.
+func discoverUntilFound(ctx context.Context, opts vens.DiscoveryOptions, pause time.Duration) (*vens.DeviceInfo, error) {
+	if pause <= 0 {
+		pause = 30 * time.Second
+	}
+	for attempt := 1; ; attempt++ {
+		if attempt == 1 {
+			slog.Info("discovering scanner...")
+		} else {
+			slog.Debug("discovering scanner...", "attempt", attempt)
+		}
+		info, err := vens.FindScanner(ctx, opts)
+		if err == nil {
+			return info, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if attempt == 1 {
+			slog.Warn("scanner not found; is it switched on? AirScap keeps trying", "err", err, "retry_every", pause)
+		} else {
+			slog.Debug("scanner still not found", "attempt", attempt, "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(pause):
+		}
+	}
+}
+
 // run is the program; it returns the exit code, so that its deferred
 // clean-up (closing the scanner session, mDNS, OCR) also runs on errors.
 func run() int {
@@ -98,12 +133,12 @@ func run() int {
 
 	// Discover scanner if IP not specified, or if password is empty (need serial)
 	if scannerIP == "" || password == "" {
-		slog.Info("discovering scanner...")
 		opts := vens.DiscoveryOptions{Timeout: 30 * time.Second, ScannerIP: scannerIP}
-		info, err := vens.FindScanner(ctx, opts)
+		info, err := discoverUntilFound(ctx, opts, envDuration("AIRSCAP_DISCOVERY_RETRY", 30*time.Second))
 		if err != nil {
-			slog.Error("scanner discovery failed", "err", err)
-			return 1
+			// Only reached when AirScap is being stopped.
+			slog.Info("stopped while waiting for the scanner", "err", err)
+			return 0
 		}
 		if scannerIP == "" {
 			scannerIP = info.DeviceIP
