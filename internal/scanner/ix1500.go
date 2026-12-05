@@ -117,7 +117,14 @@ func (s *Scanner) connectSSNR(ctx context.Context) error {
 	ix := s.ix
 	s.mu.Unlock()
 
-	slog.Info("connecting to iX1500", "host", s.host, "user", ix.Identity().Name)
+	s.mu.Lock()
+	retrying := s.reconnFailures > 0
+	s.mu.Unlock()
+	level := slog.LevelInfo
+	if retrying {
+		level = slog.LevelDebug
+	}
+	slog.Log(ctx, level, "connecting to iX1500", "host", s.host, "user", ix.Identity().Name)
 	if err := ix.Connect(ctx); err != nil {
 		var rej *ssnr.RegisterError
 		switch {

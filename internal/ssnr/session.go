@@ -213,6 +213,7 @@ func (s *Session) startAnnouncer() {
 		defer s.wg.Done()
 		t := time.NewTicker(announceEvery)
 		defer t.Stop()
+		failures := 0 // only the first failure in a row is a warning
 		for {
 			select {
 			case <-s.stop:
@@ -220,7 +221,14 @@ func (s *Session) startAnnouncer() {
 			case <-t.C:
 				s.Lock.Lock()
 				if err := s.ctl.Announce(s.hostIP); err != nil {
-					slog.Warn("iX1500 announce failed", "err", err)
+					if failures == 0 {
+						slog.Warn("iX1500 announce failed", "err", err)
+					} else {
+						slog.Debug("iX1500 announce failed", "err", err, "in_a_row", failures+1)
+					}
+					failures++
+				} else {
+					failures = 0
 				}
 				s.Lock.Unlock()
 			}

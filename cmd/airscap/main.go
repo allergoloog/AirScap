@@ -63,11 +63,40 @@ func healthcheck() int {
 	return 0
 }
 
+// discoverUntilFound keeps looking for the scanner until it answers or ctx
+// ends. A scanner that is switched off is normal, so AirScap waits for it
+// in this process instead of exiting: exiting made Docker restart the
+// container every 30 seconds for as long as the scanner was off. Packets go
+// out every vens.DiscoveryInterval. Only the first failed attempt is logged
+// as a warning, later ones at debug level.
+func discoverUntilFound(ctx context.Context, opts vens.DiscoveryOptions) (*vens.DeviceInfo, error) {
+	for attempt := 1; ; attempt++ {
+		if attempt == 1 {
+			slog.Info("discovering scanner...", "every", vens.DiscoveryInterval)
+		} else {
+			slog.Debug("discovering scanner...", "attempt", attempt)
+		}
+		info, err := vens.FindScanner(ctx, opts)
+		if err == nil {
+			return info, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if attempt == 1 {
+			slog.Warn("scanner not found; is it switched on? AirScap keeps trying", "err", err)
+		} else {
+			slog.Debug("scanner still not found", "attempt", attempt, "err", err)
+		}
+	}
+}
+
 // run is the program; it returns the exit code, so that its deferred
 // clean-up (closing the scanner session, mDNS, OCR) also runs on errors.
 func run() int {
 	logLevel := parseLogLevel(envStr("AIRSCAP_LOG_LEVEL", "info"))
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel})))
+	vens.DiscoveryInterval = envDuration("AIRSCAP_DISCOVERY_INTERVAL", vens.DiscoveryInterval)
 
 	// Parse configuration from environment variables
 	scannerIP := os.Getenv("AIRSCAP_SCANNER_IP")
@@ -96,14 +125,26 @@ func run() int {
 		slog.Warn("AIRSCAP_SCANNER_IP is not set: the scanner is found by broadcast, and any device on the network could answer in its place; set the scanner's fixed IP address")
 	}
 
-	// Discover scanner if IP not specified, or if password is empty (need serial)
-	if scannerIP == "" || password == "" {
-		slog.Info("discovering scanner...")
+	// With a fixed IP and no password, the serial number saved at an earlier
+	// start is enough: AirScap then starts without waiting for the scanner
+	// (it may be switched off) and connects when it comes on.
+	var saved scannerCache
+	var useSaved bool
+	if password == "" {
+		saved, useSaved = loadScannerCache(dataDir, scannerIP)
+	}
+	if useSaved {
+		password = vens.PasswordFromSerial(saved.Serial)
+		slog.Info("scanner password derived from the saved serial number; not waiting for the scanner", "ip", scannerIP)
+	} else if scannerIP == "" || password == "" {
+		// Discover scanner if IP not specified, or if password is empty (need serial)
+		derived := password == ""
 		opts := vens.DiscoveryOptions{Timeout: 30 * time.Second, ScannerIP: scannerIP}
-		info, err := vens.FindScanner(ctx, opts)
+		info, err := discoverUntilFound(ctx, opts)
 		if err != nil {
-			slog.Error("scanner discovery failed", "err", err)
-			return 1
+			// Only reached when AirScap is being stopped.
+			slog.Info("stopped while waiting for the scanner", "err", err)
+			return 0
 		}
 		if scannerIP == "" {
 			scannerIP = info.DeviceIP
@@ -114,6 +155,11 @@ func run() int {
 		if password == "" {
 			password = vens.PasswordFromSerial(info.Serial)
 			slog.Info("scanner password derived from the serial number")
+		}
+		if derived {
+			if err := saveScannerCache(dataDir, scannerCache{IP: scannerIP, Serial: info.Serial, Name: info.Name}); err != nil {
+				slog.Warn("cannot save the scanner details; the next start waits for the scanner again", "err", err)
+			}
 		}
 	}
 
@@ -152,9 +198,22 @@ func run() int {
 	sc.StartReconnectLoop(ctx)
 	defer sc.StopReconnectLoop()
 
+	// A password from a saved serial is only right if the same scanner
+	// still answers at this IP; if not, start again with the new serial.
+	var scannerChanged atomic.Bool
+	if useSaved {
+		go watchSavedSerial(ctx, sc.Serial, dataDir, saved, func() {
+			scannerChanged.Store(true)
+			cancel()
+		})
+	}
+
 	// Use discovered device name if not explicitly set
 	if deviceName == "" {
 		deviceName = sc.Name()
+	}
+	if deviceName == "" && useSaved {
+		deviceName = saved.Name
 	}
 	if deviceName == "" {
 		deviceName = "ScanSnap"
@@ -469,7 +528,7 @@ func run() int {
 	}
 
 	slog.Info("shutdown complete")
-	if serveFailed.Load() {
+	if serveFailed.Load() || scannerChanged.Load() {
 		return 1
 	}
 	return 0
@@ -579,7 +638,13 @@ func logMiddleware(next http.Handler) http.Handler {
 		rec := &responseRecorder{ResponseWriter: w, status: 200}
 		start := time.Now()
 		next.ServeHTTP(rec, r)
-		slog.Info("http",
+		// A passing Docker healthcheck comes every 30 s and says nothing
+		// new; log it at debug level. A failing one stays visible.
+		level := slog.LevelInfo
+		if r.URL.Path == "/healthz" && rec.status == http.StatusOK {
+			level = slog.LevelDebug
+		}
+		slog.Log(r.Context(), level, "http",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", rec.status,

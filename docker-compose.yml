@@ -54,6 +54,9 @@ services:
       # the web UI may be opened, comma-separated, e.g. scanner.home.arpa.
       AIRSCAP_ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
       AIRSCAP_LOG_LEVEL: ${LOG_LEVEL:-info}
+      # How often AirScap looks for the scanner while it is switched off or
+      # not yet found (Go duration, e.g. 5s, 1s, 30s).
+      AIRSCAP_DISCOVERY_INTERVAL: ${DISCOVERY_INTERVAL:-5s}
       AIRSCAP_DATA_DIR: /data
       # iX1500: nothing to set in the usual case (ScanSnap Home for Windows
       # in single mode leaves the scanner's user list empty; AirScap then

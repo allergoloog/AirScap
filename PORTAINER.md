@@ -35,6 +35,7 @@ Vul onder **Environment variables** in:
 | `SCANNER_PASSWORD` | | Alleen invullen als je het scannerwachtwoord ooit hebt veranderd. |
 | `SCANS_DIR` | `/srv/paperless/consume` | Alleen nodig als je de bestemming **Map** gebruikt. |
 | `LOG_LEVEL` | `debug` | Zet op `debug` tijdens het testen, daarna `info`. |
+| `DISCOVERY_INTERVAL` | `5s` | Hoe vaak AirScap naar de scanner zoekt zolang die uit staat of nog niet gevonden is. Standaard `5s`. |
 | `PUID` / `PGID` | `1026` / `100` | Gebruiker en groep waarmee AirScap draait (standaard `10001`). Vul de eigenaar van je data- en scanmap in, dan hoef je geen rechten aan te passen. Niet `0` (root). |
 | `IX1500_AUTOROTATE` | `true` | iX1500: pagina's die op hun kop liggen omdraaien. `false` zet het uit. |
 | `IX1500_POLL` / `IX1500_HEARTBEAT` | `2s` / `10s` | iX1500: hoe vaak AirScap de status vraagt en een heartbeat stuurt. Alleen aanpassen als de verbinding wegvalt terwijl de scanner aanstaat (terug naar ScanSnap Home: `250ms` / `500ms`). |

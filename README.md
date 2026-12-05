@@ -251,6 +251,7 @@ Scanner discovery and startup settings are configured via environment variables.
 | `AIRSCAP_SAVE_ROOTS` | `/scans`, data dir | Folders that button scans may be saved in, comma-separated | |
 | `AIRSCAP_DEVICE_NAME` | from scanner | mDNS display name | |
 | `AIRSCAP_LOG_LEVEL` | `info` | Log level (`debug` / `info` / `warn` / `error`) | |
+| `AIRSCAP_DISCOVERY_INTERVAL` | `5s` | Time between discovery packets while AirScap looks for the scanner, at start-up and when reconnecting (it keeps waiting instead of exiting) | \*\*\*\* |
 | `AIRSCAP_DATA_DIR` | no persistence | Directory for persistent settings | \*\* |
 | `AIRSCAP_OCR_MODEL_DIR` | &mdash; | Path to OCR model directory | \*\*\* |
 | `AIRSCAP_OCR_DEVICE` | `cpu` | OCR inference device (`cpu` / `cuda`) | |
@@ -268,6 +269,7 @@ Scanner discovery and startup settings are configured via environment variables.
 \* If you have changed the default password, specify the password you set. Use one or the other.
 \*\* When running under systemd, settings are persisted to `STATE_DIRECTORY` even if unset.
 \*\*\* When set, the OCR engine is enabled and can add transparent text layers to PDF output. Requires ONNX Runtime and ndlocr-lite model files.
+\*\*\*\* With `AIRSCAP_SCANNER_IP` set and no `AIRSCAP_PASSWORD`, AirScap saves the scanner's serial number in `<data dir>/scanner.json` (owner-only) after the first discovery. Later starts use it and do not wait for the scanner: the web UI comes up at once and AirScap connects when the scanner is switched on. If another scanner answers at that IP, AirScap saves the new serial and starts again. Delete the file to force a new discovery.
 
 See [`dist/env.example`](dist/env.example) for a full template.
 
