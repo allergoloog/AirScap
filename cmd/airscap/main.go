@@ -131,8 +131,20 @@ func run() int {
 		slog.Warn("AIRSCAP_SCANNER_IP is not set: the scanner is found by broadcast, and any device on the network could answer in its place; set the scanner's fixed IP address")
 	}
 
-	// Discover scanner if IP not specified, or if password is empty (need serial)
-	if scannerIP == "" || password == "" {
+	// With a fixed IP and no password, the serial number saved at an earlier
+	// start is enough: AirScap then starts without waiting for the scanner
+	// (it may be switched off) and connects when it comes on.
+	var saved scannerCache
+	var useSaved bool
+	if password == "" {
+		saved, useSaved = loadScannerCache(dataDir, scannerIP)
+	}
+	if useSaved {
+		password = vens.PasswordFromSerial(saved.Serial)
+		slog.Info("scanner password derived from the saved serial number; not waiting for the scanner", "ip", scannerIP)
+	} else if scannerIP == "" || password == "" {
+		// Discover scanner if IP not specified, or if password is empty (need serial)
+		derived := password == ""
 		opts := vens.DiscoveryOptions{Timeout: 30 * time.Second, ScannerIP: scannerIP}
 		info, err := discoverUntilFound(ctx, opts, envDuration("AIRSCAP_DISCOVERY_RETRY", 30*time.Second))
 		if err != nil {
@@ -149,6 +161,11 @@ func run() int {
 		if password == "" {
 			password = vens.PasswordFromSerial(info.Serial)
 			slog.Info("scanner password derived from the serial number")
+		}
+		if derived {
+			if err := saveScannerCache(dataDir, scannerCache{IP: scannerIP, Serial: info.Serial, Name: info.Name}); err != nil {
+				slog.Warn("cannot save the scanner details; the next start waits for the scanner again", "err", err)
+			}
 		}
 	}
 
@@ -187,9 +204,22 @@ func run() int {
 	sc.StartReconnectLoop(ctx)
 	defer sc.StopReconnectLoop()
 
+	// A password from a saved serial is only right if the same scanner
+	// still answers at this IP; if not, start again with the new serial.
+	var scannerChanged atomic.Bool
+	if useSaved {
+		go watchSavedSerial(ctx, sc.Serial, dataDir, saved, func() {
+			scannerChanged.Store(true)
+			cancel()
+		})
+	}
+
 	// Use discovered device name if not explicitly set
 	if deviceName == "" {
 		deviceName = sc.Name()
+	}
+	if deviceName == "" && useSaved {
+		deviceName = saved.Name
 	}
 	if deviceName == "" {
 		deviceName = "ScanSnap"
@@ -504,7 +534,7 @@ func run() int {
 	}
 
 	slog.Info("shutdown complete")
-	if serveFailed.Load() {
+	if serveFailed.Load() || scannerChanged.Load() {
 		return 1
 	}
 	return 0
