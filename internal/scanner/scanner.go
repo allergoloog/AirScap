@@ -17,6 +17,7 @@ import (
 // Scanner is a high-level interface for ScanSnap operations.
 type Scanner struct {
 	mu               sync.Mutex
+	reconnFailures   int // failed reconnects in a row; later ones log at debug
 	host             string
 	dataPort         uint16
 	controlPort      uint16
@@ -369,9 +370,30 @@ func (s *Scanner) tryReconnect(ctx context.Context) {
 	if blocked {
 		return
 	}
-	slog.Info("attempting reconnection...", "host", s.host)
-	if err := s.Connect(ctx); err != nil {
-		slog.Debug("reconnect failed", "host", s.host, "err", err)
+	// While the scanner is switched off this runs every few seconds; only
+	// the first attempt in a row is logged at info level.
+	s.mu.Lock()
+	failures := s.reconnFailures
+	s.mu.Unlock()
+	if failures == 0 {
+		slog.Info("attempting reconnection...", "host", s.host)
+	} else {
+		slog.Debug("attempting reconnection...", "host", s.host, "attempt", failures+1)
+	}
+	err := s.Connect(ctx)
+	s.mu.Lock()
+	if err != nil {
+		s.reconnFailures++
+	} else {
+		s.reconnFailures = 0
+	}
+	s.mu.Unlock()
+	if err != nil {
+		if failures == 0 {
+			slog.Info("scanner not reachable; AirScap keeps trying", "host", s.host, "err", err)
+		} else {
+			slog.Debug("reconnect failed", "host", s.host, "err", err)
+		}
 	}
 }
 
