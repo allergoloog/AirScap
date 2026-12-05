@@ -638,7 +638,13 @@ func logMiddleware(next http.Handler) http.Handler {
 		rec := &responseRecorder{ResponseWriter: w, status: 200}
 		start := time.Now()
 		next.ServeHTTP(rec, r)
-		slog.Info("http",
+		// A passing Docker healthcheck comes every 30 s and says nothing
+		// new; log it at debug level. A failing one stays visible.
+		level := slog.LevelInfo
+		if r.URL.Path == "/healthz" && rec.status == http.StatusOK {
+			level = slog.LevelDebug
+		}
+		slog.Log(r.Context(), level, "http",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", rec.status,
